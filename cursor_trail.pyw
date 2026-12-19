@@ -5,10 +5,14 @@ import time
 import math
 import wave
 import struct
+import subprocess
 import random
 import winsound
 import ctypes
 from ctypes import wintypes
+from cursor_config import CONFIG_PATH, load_config, hex_to_rgb_tuple
+from trail_effects import draw_trail
+from ripple_effects import draw_ripple
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PID_PATH = os.path.join(BASE_DIR, "trail.pid")
@@ -70,6 +74,10 @@ class WNDCLASSEXW(ctypes.Structure):
 
 class POINT(ctypes.Structure):
     _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class POINTF(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_float), ("y", ctypes.c_float)]
 
 
 class CURSORINFO(ctypes.Structure):
@@ -142,6 +150,10 @@ user32.CreateWindowExW.argtypes = [
 user32.CreateWindowExW.restype = wintypes.HWND
 user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.ShowWindow.restype = wintypes.BOOL
+user32.IsWindow.argtypes = [wintypes.HWND]
+user32.IsWindow.restype = wintypes.BOOL
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.restype = wintypes.BOOL
 user32.SetWindowPos.argtypes = [
     wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT
 ]
@@ -198,6 +210,7 @@ gdiplus.GdipCreateSolidFill.argtypes = [wintypes.DWORD, ctypes.POINTER(ctypes.c_
 gdiplus.GdipDeleteBrush.argtypes = [ctypes.c_void_p]
 gdiplus.GdipFillEllipse.argtypes = [wintypes.HDC if False else ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
 gdiplus.GdipFillRectangle.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float]
+gdiplus.GdipFillPolygon.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
 
 
 @WNDPROC
@@ -264,81 +277,265 @@ def make_cyber_click_wav(base_freq: float, hi_freq: float, duration_s: float, vo
     return buf.getvalue()
 
 
-def render_effects(hwnd, ripples, laser_pts, now: float, max_ripple_age: float = 0.38, max_laser_age: float = 0.26):
-    xs = [r[0] for r in ripples] + [p[0] for p in laser_pts]
-    ys = [r[1] for r in ripples] + [p[1] for p in laser_pts]
-    pad = 52
-    left = int(min(xs)) - pad
-    top = int(min(ys)) - pad
-    w = max(16, min(1400, int(max(xs)) + pad - left))
-    h = max(16, min(1400, int(max(ys)) + pad - top))
+def make_sukuna_cleave_wav(volume: float = 0.94) -> bytes:
+    """Synthesize a supersonic Doppler anime Cleave slash (*ZWHIP-KSH!*, ~125ms): fast FM pitch-zip + comb-blade edge."""
+    sr = 44100
+    dur = 0.125
+    n_samples = int(sr * dur)
+    buf = io.BytesIO()
+    rng = random.Random(77)
+    # Short 24-sample comb delay buffer turns raw air noise into a taut razor-blade edge (never flat paper hiss!)
+    comb = [0.0] * 32
+    c_idx = 0
+    bp = lp = 0.0
+    ph_zip = ph_mod = ph_th = 0.0
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for i in range(n_samples):
+            t_s = i / sr
+            u = i / n_samples
 
-    # Re-assert HWND_TOPMOST so clicking Chrome or opening new apps never pushes the overlay behind
-    user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            # 1) Supersonic Doppler blade-zip (3800Hz -> 240Hz logarithmic plunge in 35ms with subtle FM grit!)
+            f_zip = 240.0 + 3560.0 * math.exp(-t_s * 68.0)
+            ph_mod += 2.0 * math.pi * (f_zip * 1.414) / sr
+            ph_zip += 2.0 * math.pi * f_zip / sr
+            fm_idx = 1.9 * math.exp(-t_s * 42.0)
+            zip_env = (1.0 - math.exp(-t_s * 650.0)) * math.exp(-t_s * 36.0)
+            blade_zip = math.sin(ph_zip + fm_idx * math.sin(ph_mod)) * zip_env * 0.72
 
+            # 2) Comb-resonated razor air-edge (tight high-Q sweep -> sleek sword cut, zero paper static!)
+            xn = rng.uniform(-1.0, 1.0)
+            c_del = comb[c_idx]
+            comb_out = xn + 0.62 * c_del
+            comb[c_idx] = comb_out * 0.5
+            c_idx = (c_idx + 1) % 21  # ~2.1 kHz subtle blade-sheen resonance
+            fc = 900.0 + 5200.0 * math.exp(-t_s * 46.0)
+            f = min(0.84, 2.0 * math.sin(math.pi * fc / sr))
+            hp = comb_out - lp - 0.24 * bp
+            bp += f * hp
+            lp += f * bp
+            edge = bp * (1.0 - math.exp(-t_s * 500.0)) * math.exp(-t_s * 30.0) * 0.58
+
+            # 3) Tight kinetic severing punch (190Hz -> 52Hz)
+            f_th = 52.0 + 140.0 * math.exp(-t_s * 70.0)
+            ph_th += 2.0 * math.pi * f_th / sr
+            punch = math.sin(ph_th) * math.exp(-t_s * 48.0) * 0.52
+
+            attack = min(1.0, i / 12.0)
+            tail = 1.0 if u < 0.80 else max(0.0, 1.0 - (u - 0.80) / 0.20)
+            sample = math.tanh((blade_zip + edge + punch) * attack * tail * 1.25) * volume
+            frames += struct.pack("<h", int(max(-1.0, min(1.0, sample)) * 32767))
+        wf.writeframes(bytes(frames))
+    return buf.getvalue()
+
+
+def make_sukuna_wcs_wav(volume: float = 0.96) -> bytes:
+    """Synthesize a massive anime World-Cutting Slash (*ZING-KZZZHWOM!*, ~340ms): dual Doppler FM rift-zip + cinema bass drop."""
+    sr = 44100
+    dur = 0.340
+    n_samples = int(sr * dur)
+    buf = io.BytesIO()
+    rng = random.Random(108)
+    comb = [0.0] * 36
+    c_idx = 0
+    bp = lp = 0.0
+    ph_pre = ph_z1 = ph_z2 = ph_m = ph_s1 = ph_s2 = 0.0
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for i in range(n_samples):
+            t_s = i / sr
+            u = i / n_samples
+
+            # 1) 0..28ms: Razor blade-draw rising zip (1100Hz -> 4800Hz — instant anime pre-cut tension!)
+            if t_s < 0.032:
+                u_p = t_s / 0.032
+                f_pre = 1100.0 + 3700.0 * (u_p ** 1.4)
+                ph_pre += 2.0 * math.pi * f_pre / sr
+                pre = math.sin(ph_pre) * math.sin(u_p * math.pi) * 0.42
+            else:
+                pre = 0.0
+
+            # 2) t >= 22ms: Colossal dual-detuned supersonic FM Doppler slash plunge (5000Hz -> 78Hz!)
+            if t_s >= 0.022:
+                ti = t_s - 0.022
+                f_z1 = 78.0 + 4920.0 * math.exp(-ti * 24.0)
+                f_z2 = 84.0 + 4450.0 * math.exp(-ti * 20.5)
+                ph_m += 2.0 * math.pi * (f_z1 * 1.618) / sr
+                ph_z1 += 2.0 * math.pi * f_z1 / sr
+                ph_z2 += 2.0 * math.pi * f_z2 / sr
+                fm_amt = 2.6 * math.exp(-ti * 16.0)
+                z_env = (1.0 - math.exp(-ti * 450.0)) * math.exp(-ti * 12.5)
+                rift_zip = (
+                    0.55 * math.sin(ph_z1 + fm_amt * math.sin(ph_m))
+                    + 0.45 * math.sin(ph_z2 - fm_amt * 0.7 * math.sin(ph_m))
+                ) * z_env * 0.82
+
+                # Comb-resonated high-Q blade-tear streak (sleek tearing space, zero paper hiss!)
+                xn = rng.uniform(-1.0, 1.0)
+                c_out = xn + 0.68 * comb[c_idx]
+                comb[c_idx] = c_out * 0.5
+                c_idx = (c_idx + 1) % 27
+                fc = 320.0 + 5800.0 * math.exp(-ti * 18.0)
+                f = min(0.84, 2.0 * math.sin(math.pi * fc / sr))
+                hp = c_out - lp - 0.20 * bp
+                bp += f * hp
+                lp += f * bp
+                tear = bp * (1.0 - math.exp(-ti * 380.0)) * math.exp(-ti * 13.0) * 0.55
+
+                # 3) Deep cinematic space-cut sub-bass pressure drop (118Hz -> 34Hz w/ ominous beat tremor!)
+                f_s1 = 34.0 + 84.0 * math.exp(-ti * 15.0)
+                ph_s1 += 2.0 * math.pi * f_s1 / sr
+                ph_s2 += 2.0 * math.pi * (f_s1 + 3.2) / sr
+                sub_env = (1.0 - math.exp(-ti * 220.0)) * math.exp(-ti * 8.2)
+                sub = (0.72 * math.sin(ph_s1) + 0.28 * math.sin(ph_s2)) * sub_env * 0.95
+                main_hit = rift_zip + tear + sub
+            else:
+                main_hit = 0.0
+
+            attack = min(1.0, i / 14.0)
+            tail = 1.0 if u < 0.82 else max(0.0, 1.0 - (u - 0.82) / 0.18)
+            sample = math.tanh((pre + main_hit) * attack * tail * 1.18) * volume
+            frames += struct.pack("<h", int(max(-1.0, min(1.0, sample)) * 32767))
+        wf.writeframes(bytes(frames))
+    return buf.getvalue()
+
+
+class _GdiPlusAdapter:
+    def __init__(self, gfx):
+        self.gfx = gfx
+        self.pen = ctypes.c_void_p()
+        self.brush = ctypes.c_void_p()
+
+    def line(self, x0, y0, x1, y1, r, g, b, a, width=1.5):
+        if a < 4:
+            return
+        gdiplus.GdipCreatePen1(argb(a, r, g, b), ctypes.c_float(width), 2, ctypes.byref(self.pen))
+        gdiplus.GdipDrawLine(self.gfx, self.pen, ctypes.c_float(x0), ctypes.c_float(y0), ctypes.c_float(x1), ctypes.c_float(y1))
+        gdiplus.GdipDeletePen(self.pen)
+
+    def circle(self, cx, cy, rad, r, g, b, a, fill=True, width=1.5):
+        if a < 4 or rad <= 0.2:
+            return
+        if fill:
+            gdiplus.GdipCreateSolidFill(argb(a, r, g, b), ctypes.byref(self.brush))
+            gdiplus.GdipFillEllipse(self.gfx, self.brush, ctypes.c_float(cx - rad), ctypes.c_float(cy - rad), ctypes.c_float(rad * 2), ctypes.c_float(rad * 2))
+            gdiplus.GdipDeleteBrush(self.brush)
+        else:
+            gdiplus.GdipCreatePen1(argb(a, r, g, b), ctypes.c_float(width), 2, ctypes.byref(self.pen))
+            gdiplus.GdipDrawEllipse(self.gfx, self.pen, ctypes.c_float(cx - rad), ctypes.c_float(cy - rad), ctypes.c_float(rad * 2), ctypes.c_float(rad * 2))
+            gdiplus.GdipDeletePen(self.pen)
+
+    def rect(self, x, y, w, h, r, g, b, a):
+        if a < 4 or w <= 0 or h <= 0:
+            return
+        gdiplus.GdipCreateSolidFill(argb(a, r, g, b), ctypes.byref(self.brush))
+        gdiplus.GdipFillRectangle(self.gfx, self.brush, ctypes.c_float(x), ctypes.c_float(y), ctypes.c_float(w), ctypes.c_float(h))
+        gdiplus.GdipDeleteBrush(self.brush)
+
+    def poly(self, pts, r, g, b, a):
+        if a < 4 or len(pts) < 3:
+            return
+        arr = (POINTF * len(pts))(*[POINTF(float(px), float(py)) for px, py in pts])
+        gdiplus.GdipCreateSolidFill(argb(a, r, g, b), ctypes.byref(self.brush))
+        gdiplus.GdipFillPolygon(self.gfx, self.brush, arr, len(pts), 0)
+        gdiplus.GdipDeleteBrush(self.brush)
+
+
+_last_topmost_ts = 0.0
+_small_dib = {"screen_dc": None, "mem_dc": None, "hbmp": None, "old_bmp": None, "bits_ptr": None}
+
+
+def _acquire_dib(w: int, h: int):
+    if w <= 384 and h <= 384:
+        sd = _small_dib
+        if sd["mem_dc"] is None:
+            screen_dc = user32.GetDC(None)
+            mem_dc = gdi32.CreateCompatibleDC(screen_dc)
+            bmi = BITMAPINFO()
+            bmi.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+            bmi.bmiHeader.biWidth = 384
+            bmi.bmiHeader.biHeight = -384
+            bmi.bmiHeader.biPlanes = 1
+            bmi.bmiHeader.biBitCount = 32
+            bits_ptr = ctypes.c_void_p()
+            hbmp = gdi32.CreateDIBSection(mem_dc, ctypes.byref(bmi), DIB_RGB_COLORS, ctypes.byref(bits_ptr), None, 0)
+            old_bmp = gdi32.SelectObject(mem_dc, hbmp)
+            sd["screen_dc"] = screen_dc
+            sd["mem_dc"] = mem_dc
+            sd["hbmp"] = hbmp
+            sd["old_bmp"] = old_bmp
+            sd["bits_ptr"] = bits_ptr
+        ctypes.memset(sd["bits_ptr"], 0, 384 * h * 4)
+        return sd["screen_dc"], sd["mem_dc"], None, None, True
     screen_dc = user32.GetDC(None)
     mem_dc = gdi32.CreateCompatibleDC(screen_dc)
-
     bmi = BITMAPINFO()
     bmi.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
     bmi.bmiHeader.biWidth = w
     bmi.bmiHeader.biHeight = -h
     bmi.bmiHeader.biPlanes = 1
     bmi.bmiHeader.biBitCount = 32
-    bmi.bmiHeader.biCompression = 0
-
     bits_ptr = ctypes.c_void_p()
     hbmp = gdi32.CreateDIBSection(mem_dc, ctypes.byref(bmi), DIB_RGB_COLORS, ctypes.byref(bits_ptr), None, 0)
     old_bmp = gdi32.SelectObject(mem_dc, hbmp)
     ctypes.memset(bits_ptr, 0, w * h * 4)
+    return screen_dc, mem_dc, hbmp, old_bmp, False
+
+
+def render_effects(hwnd, ripples, laser_pts, now: float, cfg: dict):
+    global _last_topmost_ts
+    xs = [r[0] for r in ripples] + [p[0] for p in laser_pts]
+    ys = [r[1] for r in ripples] + [p[1] for p in laser_pts]
+    ripple_max_rad = float(cfg.get("ripple_size", 28))
+    pad = max(120, int(ripple_max_rad * 2.7) + 32)
+    left = int(min(xs)) - pad
+    top = int(min(ys)) - pad
+    w = max(16, min(1400, int(max(xs)) + pad - left))
+    h = max(16, min(1400, int(max(ys)) + pad - top))
+
+    # Ensure overlay stays visible & topmost without spamming SetWindowPos every frame (prevents DWM Z-order lag)
+    if not user32.IsWindowVisible(hwnd):
+        user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+        user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        _last_topmost_ts = now
+    elif (now - _last_topmost_ts) >= 2.0:
+        user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+        _last_topmost_ts = now
+
+    screen_dc, mem_dc, temp_hbmp, temp_old, is_cached = _acquire_dib(w, h)
 
     gfx = ctypes.c_void_p()
     gdiplus.GdipCreateFromHDC(mem_dc, ctypes.byref(gfx))
     gdiplus.GdipSetSmoothingMode(gfx, 4)  # AntiAlias
 
-    pen = ctypes.c_void_p()
-    brush = ctypes.c_void_p()
+    adapter = _GdiPlusAdapter(gfx)
 
-    # 0. Laser Targeter / Crisp Dashed-Dotted Tracking Line
-    if len(laser_pts) >= 2:
-        for i in range(len(laser_pts) - 1):
-            x0, y0, t0 = laser_pts[i]
-            x1, y1, t1 = laser_pts[i + 1]
-            life = max(0.0, 1.0 - (now - 0.5 * (t0 + t1)) / max_laser_age)
-            a_glow = int(95 * life)
-            a_core = int(230 * life)
-            if a_core < 10:
+    trail_style = cfg.get("trail_style", "laser")
+    max_laser_age = float(cfg.get("trail_length", 0.26))
+    trail_op = float(cfg.get("trail_opacity", 0.90))
+    trail_rgb = hex_to_rgb_tuple(cfg.get("trail_color", "#00ebff"))
+
+    # 0. Mouse Trail (all 23 creative styles via shared engine)
+    if trail_style != "none" and len(laser_pts) >= 2:
+        draw_trail(adapter, laser_pts, left, top, now, trail_style, trail_rgb, max_laser_age, trail_op)
+
+    ripple_style = cfg.get("ripple_style", "subtle")
+    max_ripple_age = float(cfg.get("ripple_duration", 0.28))
+    ripple_op = float(cfg.get("ripple_opacity", 0.75))
+
+    # 1. Click Ripples (all 24 creative styles via shared engine)
+    if ripple_style != "none":
+        for rx, ry, col_rgb, born in ripples:
+            t = (now - born) / max_ripple_age
+            if t >= 1.0:
                 continue
-            if a_glow > 6:
-                gdiplus.GdipCreatePen1(argb(a_glow, 0, 210, 255), ctypes.c_float(3.6), 2, ctypes.byref(pen))
-                gdiplus.GdipSetPenDashStyle(pen, 2)  # DashStyleDot
-                gdiplus.GdipDrawLine(gfx, pen, ctypes.c_float(x0 - left), ctypes.c_float(y0 - top), ctypes.c_float(x1 - left), ctypes.c_float(y1 - top))
-                gdiplus.GdipDeletePen(pen)
-            gdiplus.GdipCreatePen1(argb(a_core, 160, 248, 255), ctypes.c_float(1.6), 2, ctypes.byref(pen))
-            gdiplus.GdipSetPenDashStyle(pen, 2)  # DashStyleDot
-            gdiplus.GdipDrawLine(gfx, pen, ctypes.c_float(x0 - left), ctypes.c_float(y0 - top), ctypes.c_float(x1 - left), ctypes.c_float(y1 - top))
-            gdiplus.GdipDeletePen(pen)
-
-    # Subtle Neon Click Ripple
-    for rx, ry, (cr, cg, cb), born in ripples:
-        t = (now - born) / max_ripple_age
-        if t >= 1.0:
-            continue
-        ease = 1.0 - (1.0 - t) ** 2.4
-        fade = (1.0 - t) ** 1.35
-        lx, ly = rx - left, ry - top
-
-        rad1 = 3.0 + 18.0 * ease
-        a1_glow = int(55 * fade)
-        a1_core = int(135 * fade)
-        if a1_glow > 4:
-            gdiplus.GdipCreatePen1(argb(a1_glow, cr, cg, cb), ctypes.c_float(2.6), 2, ctypes.byref(pen))
-            gdiplus.GdipDrawEllipse(gfx, pen, ctypes.c_float(lx - rad1), ctypes.c_float(ly - rad1), ctypes.c_float(rad1 * 2), ctypes.c_float(rad1 * 2))
-            gdiplus.GdipDeletePen(pen)
-        if a1_core > 4:
-            gdiplus.GdipCreatePen1(argb(a1_core, cr, cg, cb), ctypes.c_float(1.3), 2, ctypes.byref(pen))
-            gdiplus.GdipDrawEllipse(gfx, pen, ctypes.c_float(lx - rad1), ctypes.c_float(ly - rad1), ctypes.c_float(rad1 * 2), ctypes.c_float(rad1 * 2))
-            gdiplus.GdipDeletePen(pen)
+            draw_ripple(adapter, rx - left, ry - top, t, ripple_style, col_rgb, ripple_max_rad, ripple_op, seed_val=born)
 
     gdiplus.GdipDeleteGraphics(gfx)
 
@@ -355,10 +552,11 @@ def render_effects(hwnd, ripples, laser_pts, now: float, max_ripple_age: float =
         with open(LOG_PATH, "a", encoding="utf-8") as lf:
             lf.write(f"UpdateLayeredWindow failed: err={err}, w={w}, h={h}\n")
 
-    gdi32.SelectObject(mem_dc, old_bmp)
-    gdi32.DeleteObject(hbmp)
-    gdi32.DeleteDC(mem_dc)
-    user32.ReleaseDC(None, screen_dc)
+    if not is_cached:
+        gdi32.SelectObject(mem_dc, temp_old)
+        gdi32.DeleteObject(temp_hbmp)
+        gdi32.DeleteDC(mem_dc)
+        user32.ReleaseDC(None, screen_dc)
 
 
 def clear_overlay(hwnd):
@@ -385,7 +583,24 @@ def clear_overlay(hwnd):
     user32.ReleaseDC(None, screen_dc)
 
 
+def _cfg_sig() -> tuple[int, int]:
+    if not os.path.exists(CONFIG_PATH):
+        return (0, 0)
+    try:
+        st = os.stat(CONFIG_PATH)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return (0, 0)
+
+
 def main():
+    if os.path.exists(PID_PATH):
+        try:
+            old_pid = int(open(PID_PATH, "r", encoding="utf-8").read().strip())
+            if old_pid != os.getpid():
+                subprocess.run(["taskkill", "/PID", str(old_pid), "/F"], capture_output=True, creationflags=0x08000000)
+        except Exception:
+            pass
     with open(PID_PATH, "w", encoding="utf-8") as f:
         f.write(str(os.getpid()))
 
@@ -400,15 +615,63 @@ def main():
     ci.cbSize = ctypes.sizeof(CURSORINFO)
     wav_left_path = os.path.join(BASE_DIR, "click_left.wav")
     wav_right_path = os.path.join(BASE_DIR, "click_right.wav")
+    wav_sukuna_left = os.path.join(BASE_DIR, "click_sukuna_left.wav")
+    wav_sukuna_right = os.path.join(BASE_DIR, "click_sukuna_right.wav")
     with open(wav_left_path, "wb") as wf:
-        wf.write(make_cyber_click_wav(2600.0, 5200.0, 0.036, volume=0.95))
+        wf.write(make_cyber_click_wav(2600.0, 5200.0, 0.036, volume=0.18))
     with open(wav_right_path, "wb") as wf:
-        wf.write(make_cyber_click_wav(1850.0, 3700.0, 0.044, volume=0.95))
+        wf.write(make_cyber_click_wav(1850.0, 3700.0, 0.044, volume=0.18))
+    with open(wav_sukuna_left, "wb") as wf:
+        wf.write(make_sukuna_cleave_wav(volume=0.028))
+    with open(wav_sukuna_right, "wb") as wf:
+        wf.write(make_sukuna_wcs_wav(volume=0.032))
 
+    def _get_monitor_hz():
+        try:
+            class DEVMODEW(ctypes.Structure):
+                _fields_ = [
+                    ("dmDeviceName", ctypes.c_wchar * 32),
+                    ("dmSpecVersion", ctypes.c_uint16),
+                    ("dmDriverVersion", ctypes.c_uint16),
+                    ("dmSize", ctypes.c_uint16),
+                    ("dmDriverExtra", ctypes.c_uint16),
+                    ("dmFields", ctypes.c_uint32),
+                    ("dmOrientation", ctypes.c_int16),
+                    ("dmPaperSize", ctypes.c_int16),
+                    ("dmPaperLength", ctypes.c_int16),
+                    ("dmPaperWidth", ctypes.c_int16),
+                    ("dmScale", ctypes.c_int16),
+                    ("dmCopies", ctypes.c_int16),
+                    ("dmDefaultSource", ctypes.c_int16),
+                    ("dmPrintQuality", ctypes.c_int16),
+                    ("dmColor", ctypes.c_int16),
+                    ("dmDuplex", ctypes.c_int16),
+                    ("dmYResolution", ctypes.c_int16),
+                    ("dmTTOption", ctypes.c_int16),
+                    ("dmCollate", ctypes.c_int16),
+                    ("dmFormName", ctypes.c_wchar * 32),
+                    ("dmLogPixels", ctypes.c_uint16),
+                    ("dmBitsPerPel", ctypes.c_uint32),
+                    ("dmPelsWidth", ctypes.c_uint32),
+                    ("dmPelsHeight", ctypes.c_uint32),
+                    ("dmDisplayFlags", ctypes.c_uint32),
+                    ("dmDisplayFrequency", ctypes.c_uint32),
+                ]
+            dm = DEVMODEW()
+            dm.dmSize = ctypes.sizeof(DEVMODEW)
+            if user32.EnumDisplaySettingsW(None, -1, ctypes.byref(dm)) and dm.dmDisplayFrequency >= 60:
+                return min(int(dm.dmDisplayFrequency), 240)
+        except Exception:
+            pass
+        return 120
+
+    target_hz = min(_get_monitor_hz(), 70)
+    active_dt = max(0.014, 1.0 / target_hz)
     ripples = []     # [x, y, (r, g, b), born_time]
     laser_pts = []   # [x, y, born_time]
-    max_ripple_age = 0.22
-    max_laser_age = 0.26
+    cfg = load_config()
+    last_cfg_check = 0.0
+    last_cfg_sig = _cfg_sig()
     was_l = False
     was_r = False
     cleared = True
@@ -422,6 +685,20 @@ def main():
                 user32.DispatchMessageW(ctypes.byref(msg))
 
             now = time.perf_counter()
+            if now - last_cfg_check >= 0.20:
+                last_cfg_check = now
+                sig = _cfg_sig()
+                if sig != last_cfg_sig:
+                    last_cfg_sig = sig
+                    cfg = load_config()
+
+            max_ripple_age = float(cfg.get("ripple_duration", 0.22))
+            max_laser_age = float(cfg.get("trail_length", 0.26))
+            trail_style = cfg.get("trail_style", "laser")
+            ripple_style = cfg.get("ripple_style", "subtle")
+            sound_enabled = bool(cfg.get("sound_enabled", True))
+            rc_left = hex_to_rgb_tuple(cfg.get("ripple_color", "#00ebff"))
+            rc_right = hex_to_rgb_tuple(cfg.get("ripple_right_color", "#9d6bff"))
 
             # Hide/skip ONLY when GetCursorInfo succeeds AND cursor is explicitly hidden (in-game)
             ci.cbSize = ctypes.sizeof(CURSORINFO)
@@ -441,21 +718,26 @@ def main():
             r_down = bool(user32.GetAsyncKeyState(0x02) & 0x8000)
 
             has_pos = bool(user32.GetCursorPos(ctypes.byref(pt)))
-            if has_pos:
+            if has_pos and trail_style != "none":
                 mx, my = float(pt.x), float(pt.y)
                 if not laser_pts or math.hypot(mx - laser_pts[-1][0], my - laser_pts[-1][1]) >= 4.0:
                     laser_pts.append([mx, my, now])
-                    if len(laser_pts) > 18:
-                        laser_pts = laser_pts[-18:]
+                    if len(laser_pts) > 22:
+                        laser_pts = laser_pts[-22:]
+            elif trail_style == "none":
+                laser_pts.clear()
 
+            is_sukuna_sfx = (cfg.get("preset") == "crimson_katana")
             if l_down and not was_l:
-                winsound.PlaySound(wav_left_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-                if has_pos:
-                    ripples.append([float(pt.x), float(pt.y), (0, 234, 255), now])
+                if sound_enabled:
+                    winsound.PlaySound(wav_sukuna_left if is_sukuna_sfx else wav_left_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+                if has_pos and ripple_style != "none":
+                    ripples.append([float(pt.x), float(pt.y), rc_left, now])
             if r_down and not was_r:
-                winsound.PlaySound(wav_right_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-                if has_pos:
-                    ripples.append([float(pt.x), float(pt.y), (157, 107, 255), now])
+                if sound_enabled:
+                    winsound.PlaySound(wav_sukuna_right if is_sukuna_sfx else wav_right_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+                if has_pos and ripple_style != "none":
+                    ripples.append([float(pt.x), float(pt.y), rc_right, now])
 
             if len(ripples) > 10:
                 ripples = ripples[-10:]
@@ -465,15 +747,20 @@ def main():
             ripples = [r for r in ripples if (now - r[3]) <= max_ripple_age]
             laser_pts = [p for p in laser_pts if (now - p[2]) <= max_laser_age]
 
+            # 0. Mouse Trail (crisp high-visibility laser dots, solid ribbon, or glowing sparks)
             if ripples or len(laser_pts) >= 2:
-                render_effects(hwnd, ripples, laser_pts, now, max_ripple_age=max_ripple_age, max_laser_age=max_laser_age)
+                if not user32.IsWindow(hwnd):
+                    hwnd = create_overlay_window()
+                render_effects(hwnd, ripples, laser_pts, now, cfg)
                 cleared = False
-                time.sleep(0.014)  # ~60+ FPS, ultra low CPU via GDI+
+                rem = active_dt - (time.perf_counter() - now)
+                if rem > 0.001:
+                    time.sleep(rem)
             else:
                 if not cleared:
                     clear_overlay(hwnd)
                     cleared = True
-                time.sleep(0.025)
+                time.sleep(0.020)
     except Exception:
         import traceback
         with open(LOG_PATH, "w", encoding="utf-8") as lf:
