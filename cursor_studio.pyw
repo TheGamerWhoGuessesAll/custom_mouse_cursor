@@ -496,6 +496,14 @@ class CursorStudioApp(tk.Tk):
         self._building = False
         self._exporting_gif = False
         self._pending_cfg: dict | None = None
+        self._apply_prog_after_id = None
+        self._apply_prog_phase = 0  # 0=idle, 1=primary, 2=secondary
+        self._apply_prog_val = 1.0
+        self._apply_prog_start_t = 0.0
+        self._apply_prog_p2_t = 0.0
+        self._apply_prog_color = OK_COLOR
+        self._est_phase1_sec = 0.45
+        self._est_phase2_sec = 0.85
 
         # Real 64x64 cursor animation cache rendered by generate_cursors.py (pre-converted Tk sprites = 0.05ms/frame!)
         self._preview_frames: list[Image.Image] = []
@@ -649,10 +657,20 @@ class CursorStudioApp(tk.Tk):
             wraplength=330,
             justify="left",
             padx=10,
-            pady=9,
+            pady=7,
             anchor="w",
         )
-        self.status_lbl.pack(fill="x", pady=(0, 10))
+        self.status_lbl.pack(fill="x", pady=(0, 4))
+
+        self.apply_prog_canvas = tk.Canvas(
+            left,
+            height=5,
+            bg=BG_TRACK,
+            highlightthickness=0,
+            bd=0,
+        )
+        self.apply_prog_canvas.pack(fill="x", pady=(0, 10))
+        self.apply_prog_canvas.bind("<Configure>", lambda _e: self._draw_apply_progress())
 
         def_row = tk.Frame(left, bg=BG_CARD)
         def_row.pack(fill="x")
@@ -1754,8 +1772,82 @@ class CursorStudioApp(tk.Tk):
     def _schedule_cursor_build(self):
         if self._cursor_build_after_id is not None:
             self.after_cancel(self._cursor_build_after_id)
-        self._set_status("Applying cursor live to Windows...", ACCENT)
+        self._start_apply_progress()
         self._cursor_build_after_id = self.after(120, self._trigger_cursor_build)
+
+    def _draw_apply_progress(self):
+        if self._closed or not hasattr(self, "apply_prog_canvas"):
+            return
+        c = self.apply_prog_canvas
+        w = max(1, c.winfo_width())
+        h = max(1, c.winfo_height())
+        c.delete("all")
+        fill_w = int(round(w * max(0.0, min(1.0, self._apply_prog_val))))
+        if fill_w > 0:
+            c.create_rectangle(0, 0, fill_w, h, fill=self._apply_prog_color, outline="")
+
+    def _start_apply_progress(self):
+        if self._apply_prog_after_id is not None:
+            self.after_cancel(self._apply_prog_after_id)
+            self._apply_prog_after_id = None
+        self._apply_prog_phase = 1
+        self._apply_prog_val = 0.04
+        self._apply_prog_start_t = time.perf_counter()
+        self._apply_prog_p2_t = 0.0
+        self._apply_prog_color = ACCENT
+        total_est = self._est_phase1_sec + self._est_phase2_sec + 0.12
+        self._set_status(f"Applying cursor live to Windows (~{total_est:.1f}s)...", ACCENT)
+        self._draw_apply_progress()
+        self._apply_prog_after_id = self.after(35, self._tick_apply_progress)
+
+    def _set_apply_progress_phase(self, phase: int):
+        if self._closed or self._apply_prog_phase == 0:
+            return
+        self._apply_prog_phase = phase
+        if phase == 2:
+            self._apply_prog_p2_t = time.perf_counter()
+            self._apply_prog_val = max(self._apply_prog_val, 0.45)
+            self._apply_prog_color = ACCENT
+            self._draw_apply_progress()
+
+    def _finish_apply_progress(self, ok: bool, p1_dur: float = 0.0, p2_dur: float = 0.0):
+        if self._apply_prog_after_id is not None:
+            self.after_cancel(self._apply_prog_after_id)
+            self._apply_prog_after_id = None
+        self._apply_prog_phase = 0
+        if ok:
+            if 0.05 <= p1_dur <= 10.0:
+                self._est_phase1_sec = 0.6 * self._est_phase1_sec + 0.4 * p1_dur
+            if 0.05 <= p2_dur <= 15.0:
+                self._est_phase2_sec = 0.6 * self._est_phase2_sec + 0.4 * p2_dur
+            self._apply_prog_val = 1.0
+            self._apply_prog_color = OK_COLOR
+        else:
+            self._apply_prog_val = 1.0
+            self._apply_prog_color = ERR_COLOR
+        self._draw_apply_progress()
+
+    def _tick_apply_progress(self):
+        self._apply_prog_after_id = None
+        if self._closed or self._apply_prog_phase == 0:
+            return
+        now = time.perf_counter()
+        if self._apply_prog_phase == 1:
+            elapsed = max(0.0, now - self._apply_prog_start_t)
+            est1 = max(0.2, self._est_phase1_sec + 0.12)
+            # Ease smoothly toward 45% during primary pointer build
+            self._apply_prog_val = 0.04 + 0.41 * (1.0 - math.exp(-2.4 * elapsed / est1))
+            rem = max(0.1, (est1 + self._est_phase2_sec) - elapsed)
+            self._set_status(f"Applying cursor live to Windows (~{rem:.1f}s)...", ACCENT)
+        elif self._apply_prog_phase == 2:
+            elapsed2 = max(0.0, now - self._apply_prog_p2_t)
+            est2 = max(0.2, self._est_phase2_sec)
+            # Ease smoothly from 45% toward 96% during secondary cursors build
+            self._apply_prog_val = max(self._apply_prog_val, 0.45 + 0.51 * (1.0 - math.exp(-2.6 * elapsed2 / est2)))
+            rem = max(0.1, est2 - elapsed2)
+            self._set_status(f"Pointer applied. Finishing secondary cursors (~{rem:.1f}s)...", OK_COLOR)
+        self._draw_apply_progress()
+        self._apply_prog_after_id = self.after(35, self._tick_apply_progress)
 
     def _set_status(self, msg: str, color: str = TEXT_MUTED):
         self.status_lbl.configure(text=msg, fg=color)
@@ -1910,7 +2002,8 @@ class CursorStudioApp(tk.Tk):
                 return
             self._building = True
 
-        self._set_status("Applying cursor live to Windows...", ACCENT)
+        if self._apply_prog_phase == 0:
+            self._start_apply_progress()
 
         def worker():
             while True:
@@ -1922,33 +2015,43 @@ class CursorStudioApp(tk.Tk):
                         self._building = False
                     break
                 try:
+                    t0 = time.perf_counter()
                     # Phase 1: Instant primary pointer (arrow + hand) -> apply IMMEDIATELY!
                     build_primary_pointers(cur_cfg)
                     apply_custom(primary_only=True)
                     apply_cursor_size(int(cur_cfg.get("cursor_size", 32)))
+                    t1 = time.perf_counter()
 
                     with self._build_lock:
                         if self._pending_cfg is not None:
                             continue
 
-                    self.after(0, lambda: self._set_status("Pointer applied. Finishing secondary cursors...", OK_COLOR))
+                    self.after(0, lambda: self._set_apply_progress_phase(2))
 
                     # Phase 2: Secondary cursors (ibeam, busy, resize, etc.) in ~0.8s
                     build_secondary_cursors(cur_cfg)
                     apply_custom()
+                    t2 = time.perf_counter()
 
                     with self._build_lock:
                         if self._pending_cfg is not None:
                             continue
                         self._building = False
-                    self.after(0, lambda: self._set_status("Active on Windows — all changes sync automatically.", OK_COLOR))
+                    p1_dur, p2_dur = t1 - t0, t2 - t1
+                    self.after(0, lambda d1=p1_dur, d2=p2_dur: (
+                        self._finish_apply_progress(True, d1, d2),
+                        self._set_status("Active on Windows — all changes sync automatically.", OK_COLOR),
+                    ))
                     break
                 except Exception as exc:
                     with self._build_lock:
                         self._building = False
                         self._pending_cfg = None
                     msg = f"Error: {exc}"
-                    self.after(0, lambda m=msg: self._set_status(m, ERR_COLOR))
+                    self.after(0, lambda m=msg: (
+                        self._finish_apply_progress(False),
+                        self._set_status(m, ERR_COLOR),
+                    ))
                     break
 
         threading.Thread(target=worker, daemon=True).start()
