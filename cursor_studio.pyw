@@ -40,6 +40,7 @@ from cursor_config import (
 from apply_cursor import apply_custom, apply_cursor_size
 from generate_cursors import (
     _build_dismantle_ani_plan,
+    _get_dpi_scale,
     _get_static_geo,
     build_primary_pointers,
     build_secondary_cursors,
@@ -50,7 +51,7 @@ from generate_cursors import (
 from trail_effects import TRAIL_CATALOG, draw_trail
 from ripple_effects import RIPPLE_CATALOG, draw_ripple
 
-BG_ROOT = "#070b14"
+BG_ROOT = "#0d1117"
 
 # (dropdown label, render mode) for GIF export
 GIF_EXPORT_MODES = [
@@ -69,18 +70,18 @@ GIF_EXPORT_MODES = [
     ("Resize diagonal (NW-SE)", "sizenwse"),
     ("Resize diagonal (NE-SW)", "sizenesw"),
 ]
-BG_CARD = "#0c1322"
-BG_INPUT = "#141f36"
-BG_TRACK = "#182642"
-BORDER = "#1f3154"
-TEXT_MAIN = "#ebf4ff"
-TEXT_MUTED = "#8da4c4"
-ACCENT = "#00ebff"
-ACCENT_DARK = "#003d4d"
-BTN_PRIMARY = "#0088ee"
-OK_COLOR = "#5ef2b6"
-WARN_COLOR = "#ffd166"
-ERR_COLOR = "#ff6b8b"
+BG_CARD = "#161b22"
+BG_INPUT = "#21262d"
+BG_TRACK = "#2a313c"
+BORDER = "#30363d"
+TEXT_MAIN = "#e6edf3"
+TEXT_MUTED = "#8b949e"
+ACCENT = "#38bdf8"
+ACCENT_DARK = "#0c324a"
+BTN_PRIMARY = "#2563eb"
+OK_COLOR = "#3fb950"
+WARN_COLOR = "#d29922"
+ERR_COLOR = "#f85149"
 
 BGM_WAV_PATH = os.path.join(BASE_DIR, "studio_bgm.wav")
 STUDIO_PID_PATH = os.path.join(BASE_DIR, "studio.pid")
@@ -577,11 +578,11 @@ class CursorStudioApp(tk.Tk):
         tk.Label(hdr, text="Cyber-Prism Studio", bg=BG_CARD, fg=TEXT_MAIN, font=("Segoe UI", 15, "bold")).pack(side="left")
         self.btn_bgm_quick = tk.Button(
             hdr,
-            text="🔇 Stop Music",
+            text="Stop Music",
             command=self._toggle_bgm_quick,
-            bg="#3a1222",
-            fg="#ff7b9c",
-            activebackground="#571b33",
+            bg="#2d161b",
+            fg="#fda4af",
+            activebackground="#421c24",
             activeforeground="#ffffff",
             relief="flat",
             font=("Segoe UI", 8, "bold"),
@@ -614,12 +615,12 @@ class CursorStudioApp(tk.Tk):
         self.canvas.bind("<Button-1>", lambda e: self._on_canvas_click(e, right=False))
         self.canvas.bind("<Button-3>", lambda e: self._on_canvas_click(e, right=True))
 
-        self.synergy_box = tk.Frame(left, bg="#0a1224", highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
+        self.synergy_box = tk.Frame(left, bg=BG_ROOT, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
         self.synergy_box.pack(fill="x", pady=(0, 10))
         self.sig_lbl = tk.Label(
             self.synergy_box,
             text="",
-            bg="#0a1224",
+            bg=BG_ROOT,
             fg=TEXT_MAIN,
             font=("Segoe UI", 8, "bold"),
             wraplength=330,
@@ -630,7 +631,7 @@ class CursorStudioApp(tk.Tk):
         self.syn_lbl = tk.Label(
             self.synergy_box,
             text="",
-            bg="#0a1224",
+            bg=BG_ROOT,
             fg=TEXT_MUTED,
             font=("Segoe UI", 8),
             wraplength=330,
@@ -641,8 +642,8 @@ class CursorStudioApp(tk.Tk):
 
         self.status_lbl = tk.Label(
             left,
-            text="✓ Auto-Sync Active — every change applies live automatically.",
-            bg="#070c17",
+            text="Auto-Sync active — changes apply live.",
+            bg=BG_ROOT,
             fg=OK_COLOR,
             font=("Segoe UI", 9, "bold"),
             wraplength=330,
@@ -660,7 +661,7 @@ class CursorStudioApp(tk.Tk):
 
         self.btn_make_default = tk.Button(
             def_row,
-            text="★ Make New Default",
+            text="Save as Default",
             command=self._make_new_default,
             bg=ACCENT_DARK,
             fg="#a8f7ff",
@@ -675,7 +676,7 @@ class CursorStudioApp(tk.Tk):
 
         self.btn_reset = tk.Button(
             def_row,
-            text="↺ Reset to Default",
+            text="Reset to Default",
             command=self._reset_defaults,
             bg=BG_INPUT,
             fg=TEXT_MAIN,
@@ -714,11 +715,11 @@ class CursorStudioApp(tk.Tk):
 
         self.btn_export_dark_gif = tk.Button(
             gif_row,
-            text="🎬 Export Dark GIF",
+            text="Export Dark GIF",
             command=lambda: self._export_showcase_gif(transparent=False),
-            bg="#1b1433",
-            fg="#d4c2ff",
-            activebackground="#2d1f54",
+            bg=BG_INPUT,
+            fg=TEXT_MAIN,
+            activebackground="#2d333b",
             activeforeground="#ffffff",
             relief="flat",
             font=("Segoe UI", 9, "bold"),
@@ -729,11 +730,11 @@ class CursorStudioApp(tk.Tk):
 
         self.btn_export_trans_gif = tk.Button(
             gif_row,
-            text="✨ Transparent GIF",
+            text="Transparent GIF",
             command=lambda: self._export_showcase_gif(transparent=True),
-            bg="#112438",
-            fg="#8deeff",
-            activebackground="#1a3959",
+            bg=BG_INPUT,
+            fg=TEXT_MAIN,
+            activebackground="#2d333b",
             activeforeground="#ffffff",
             relief="flat",
             font=("Segoe UI", 9, "bold"),
@@ -766,7 +767,7 @@ class CursorStudioApp(tk.Tk):
         self._preset_icons: dict[str, ImageTk.PhotoImage] = {}
 
         # === TAB 1: Colors & Themes ===
-        self._section(tab_colors, f"THEME PRESETS ({len(PRESETS)} PALETTES)", top=0)
+        self._section(tab_colors, "Theme Presets", top=0)
         tk.Label(
             tab_colors,
             text="Themes with an icon have animated borders (hover any theme for details).",
@@ -784,7 +785,7 @@ class CursorStudioApp(tk.Tk):
                 command=lambda k=key: self._select_preset(k),
                 bg=BG_INPUT,
                 fg=pdata["secondary_color"],
-                activebackground="#1c2a47",
+                activebackground="#2d333b",
                 activeforeground="#ffffff",
                 relief="flat",
                 font=("Segoe UI", 8, "bold"),
@@ -824,7 +825,7 @@ class CursorStudioApp(tk.Tk):
         self.theme_hover_lbl = tk.Label(
             tab_colors,
             text="",
-            bg="#091020",
+            bg=BG_ROOT,
             fg=TEXT_MUTED,
             font=("Segoe UI", 8),
             anchor="w",
@@ -835,7 +836,7 @@ class CursorStudioApp(tk.Tk):
         )
         self.theme_hover_lbl.pack(fill="x", pady=(0, 8))
 
-        self._section(tab_colors, "CUSTOM CURSOR COLORS", top=2)
+        self._section(tab_colors, "Custom Cursor Colors", top=2)
         colors_frame = tk.Frame(tab_colors, bg=BG_CARD)
         colors_frame.pack(fill="x", pady=(2, 0))
         color_specs = [
@@ -863,7 +864,7 @@ class CursorStudioApp(tk.Tk):
             self.color_btns[ckey] = b
 
         # === TAB 2: Pattern & Aura ===
-        self._section(tab_pointer, "INSIDE BLADE PATTERN (16 STYLES)", top=0)
+        self._section(tab_pointer, "Inside Blade Pattern", top=0)
         tk.Label(
             tab_pointer,
             text="Animated geometry inside the cursor body (tinted by Pattern & Border Color).",
@@ -897,7 +898,7 @@ class CursorStudioApp(tk.Tk):
         self.seg_pattern.pack(fill="x", pady=(0, 16))
 
         # === TAB 2.5: Size & Add-ons ===
-        self._section(tab_addons, "CURSOR SIZE (24px TINY → 192px GIGANTIC)", top=0)
+        self._section(tab_addons, "Cursor Size", top=0)
         tk.Label(
             tab_addons,
             text="Resizes your live Windows pointer instantly (32px = Windows 1x default).",
@@ -936,7 +937,7 @@ class CursorStudioApp(tk.Tk):
                 cursor="hand2",
             ).grid(row=0, column=idx, sticky="ew", padx=2)
 
-        self._section(tab_addons, "CURSOR ADD-ON (1 AT A TIME — KEEPS CURSOR UNCHANGED)", top=4)
+        self._section(tab_addons, "Cursor Add-on", top=4)
         tk.Label(
             tab_addons,
             text="Append extra animated modules around the cursor without changing the cursor blade itself.",
@@ -954,13 +955,13 @@ class CursorStudioApp(tk.Tk):
             ("graviton_vortex", "Graviton Vortex", "3-arm swirling logarithmic galaxy spiral"),
         ]
         addon_grid = tk.Frame(tab_addons, bg=BG_CARD)
-        addon_grid.pack(fill="x", pady=(0, 8))
+        addon_grid.pack(fill="x", pady=(0, 6))
         for idx, (aid, alabel, adesc) in enumerate(addon_specs):
             r, c = divmod(idx, 2)
             addon_grid.grid_columnconfigure(c, weight=1)
             b = tk.Button(
                 addon_grid,
-                text=f"  {alabel}  —  {adesc}",
+                text=f"  {alabel}",
                 command=lambda k=aid: self._toggle_addon(k),
                 bg=BG_INPUT,
                 fg=TEXT_MUTED,
@@ -968,23 +969,39 @@ class CursorStudioApp(tk.Tk):
                 activeforeground="#ffffff",
                 relief="flat",
                 anchor="w",
-                font=("Segoe UI", 8, "bold"),
-                padx=8,
-                pady=7,
+                font=("Segoe UI", 9, "bold"),
+                padx=10,
+                pady=8,
                 cursor="hand2",
             )
             b.grid(row=r, column=c, sticky="ew", padx=3, pady=3)
+            b.bind("<Enter>", lambda _e, d=adesc: self.addon_desc_lbl.configure(text=d, fg=TEXT_MAIN))
+            b.bind("<Leave>", lambda _e: self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED))
             self.addon_btns[aid] = b
+
+        self.addon_desc_lbl = tk.Label(
+            tab_addons,
+            text="Hover any add-on for details (1 active at a time).",
+            bg=BG_ROOT,
+            fg=TEXT_MUTED,
+            font=("Segoe UI", 8),
+            anchor="w",
+            justify="left",
+            wraplength=580,
+            padx=8,
+            pady=5,
+        )
+        self.addon_desc_lbl.pack(fill="x", pady=(0, 6))
 
         self.btn_celestial_exclusive = tk.Button(
             tab_addons,
-            text="✦ Celestial Cosmos  (Celestial Nebula Exclusive)",
+            text="Celestial Cosmos (Celestial Nebula Exclusive)",
             command=lambda: self._on_outside_change(
                 "none" if self.cfg.get("outside_effect") == "celestial_cosmos" else "celestial_cosmos"
             ),
             bg=BG_INPUT,
             fg=TEXT_MUTED,
-            activebackground="#2c1c4d",
+            activebackground="#2e2447",
             activeforeground="#ffffff",
             relief="flat",
             font=("Segoe UI", 9, "bold"),
@@ -997,9 +1014,9 @@ class CursorStudioApp(tk.Tk):
             tab_addons,
             text="Clear All Add-ons",
             command=self._clear_addons,
-            bg="#151b2b",
+            bg=BG_INPUT,
             fg=TEXT_MUTED,
-            activebackground="#232d45",
+            activebackground="#2d333b",
             activeforeground="#ffffff",
             relief="flat",
             font=("Segoe UI", 8, "bold"),
@@ -1008,7 +1025,7 @@ class CursorStudioApp(tk.Tk):
         ).pack(anchor="e", pady=(2, 0))
 
         # === TAB 3: Mouse Trail ===
-        self._section(tab_trail, "TRAIL STYLE (23 EFFECTS + OFF)", top=0)
+        self._section(tab_trail, "Trail Style", top=0)
         self.seg_trail = SegmentedChoice(
             tab_trail,
             TRAIL_CATALOG,
@@ -1022,11 +1039,11 @@ class CursorStudioApp(tk.Tk):
         self.dismantle_trail_wrap = tk.Frame(tab_trail, bg=BG_CARD)
         self.btn_dismantle_trail_exclusive = tk.Button(
             self.dismantle_trail_wrap,
-            text="⚔ Malevolent Dismantle Slash  (Crimson Katana Exclusive)",
+            text="Malevolent Dismantle Slash (Crimson Katana Exclusive)",
             command=lambda: self._on_trail_style_change("dismantle_slash"),
-            bg="#2b0a14",
-            fg="#ff9eb5",
-            activebackground="#4d1022",
+            bg="#261218",
+            fg="#fda4af",
+            activebackground="#3d1822",
             activeforeground="#ffffff",
             relief="flat",
             font=("Segoe UI", 9, "bold"),
@@ -1069,7 +1086,7 @@ class CursorStudioApp(tk.Tk):
         self.sl_trail_op.grid(row=0, column=1, sticky="ew", padx=(8, 0))
 
         # === TAB 4: Clicks & Audio ===
-        self._section(tab_clicks, "CLICK RIPPLE STYLE (24 EFFECTS + OFF)", top=0)
+        self._section(tab_clicks, "Click Ripple Style", top=0)
         self.seg_ripple = SegmentedChoice(
             tab_clicks,
             RIPPLE_CATALOG,
@@ -1083,11 +1100,11 @@ class CursorStudioApp(tk.Tk):
         self.cleave_ripple_wrap = tk.Frame(tab_clicks, bg=BG_CARD)
         self.btn_cleave_ripple_exclusive = tk.Button(
             self.cleave_ripple_wrap,
-            text="⚔ Malevolent Cleave & WCS  (Crimson Katana Exclusive)",
+            text="Malevolent Cleave & WCS (Crimson Katana Exclusive)",
             command=lambda: self._on_ripple_style_change("cleave_impact"),
-            bg="#2b0a14",
-            fg="#ff9eb5",
-            activebackground="#4d1022",
+            bg="#261218",
+            fg="#fda4af",
+            activebackground="#3d1822",
             activeforeground="#ffffff",
             relief="flat",
             font=("Segoe UI", 9, "bold"),
@@ -1140,7 +1157,7 @@ class CursorStudioApp(tk.Tk):
         )
         self.sl_ripple_op.grid(row=0, column=2, sticky="ew", padx=(6, 0), pady=2)
 
-        self._section(tab_clicks, "AUDIO", top=4)
+        self._section(tab_clicks, "Audio", top=4)
         aud_row = tk.Frame(tab_clicks, bg=BG_CARD)
         aud_row.pack(fill="x", pady=(0, 4))
         self.var_sound = tk.BooleanVar()
@@ -1172,7 +1189,7 @@ class CursorStudioApp(tk.Tk):
         self.sl_bgm_vol.pack(fill="x", pady=(2, 0))
 
     def _section(self, parent, title: str, top: int = 8):
-        tk.Label(parent, text=title, bg=BG_CARD, fg=ACCENT, font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(top, 4))
+        tk.Label(parent, text=title, bg=BG_CARD, fg=TEXT_MAIN, font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(top, 4))
 
     def _sync_ui_from_cfg(self):
         self._syncing = True
@@ -1195,7 +1212,7 @@ class CursorStudioApp(tk.Tk):
                 btn.configure(
                     highlightthickness=2 if active else 1,
                     highlightbackground=ACCENT if active else BORDER,
-                    bg="#152642" if active else BG_INPUT,
+                    bg="#243040" if active else BG_INPUT,
                 )
 
             self.seg_pattern.set(self.cfg["pattern"], notify=False)
@@ -1231,13 +1248,13 @@ class CursorStudioApp(tk.Tk):
         blabel = BORDER_LABELS.get(bstyle, bstyle)
         sig = pdata.get("signature")
         if bstyle != "classic" and sig:
-            txt = f"{pdata['label']}  •  Border: {blabel}  •  ★ {sig}"
+            txt = f"{pdata['label']}  •  Border: {blabel}  •  {sig}"
             col = ACCENT if key else TEXT_MAIN
         elif sig:
-            txt = f"{pdata['label']}  •  Border: {blabel}  •  ★ {sig}"
+            txt = f"{pdata['label']}  •  Border: {blabel}  •  {sig}"
             col = ACCENT if key else TEXT_MAIN
         else:
-            txt = f"{pdata['label']}  •  Border: {blabel} (Original Classic)"
+            txt = f"{pdata['label']}  •  Border: {blabel} (Classic)"
             col = TEXT_MUTED
         self.theme_hover_lbl.configure(text=txt, fg=col)
 
@@ -1248,22 +1265,22 @@ class CursorStudioApp(tk.Tk):
         bstyle = pdata.get("border_style", "classic") if pdata else self.cfg.get("border_style", "classic")
         blabel = BORDER_LABELS.get(bstyle, bstyle)
         if sig and bstyle != "classic":
-            self.sig_lbl.configure(text=f"★ Border: {blabel}  •  {sig}", fg=ACCENT)
+            self.sig_lbl.configure(text=f"Border: {blabel}  •  {sig}", fg=ACCENT)
         elif sig:
-            self.sig_lbl.configure(text=f"★ Exclusive: {sig}", fg=ACCENT)
+            self.sig_lbl.configure(text=f"Exclusive: {sig}", fg=ACCENT)
         elif preset == "cyber_prism":
-            self.sig_lbl.configure(text=f"◆ {pdata['label']} — Classic Original Theme", fg=TEXT_MUTED)
+            self.sig_lbl.configure(text=f"{pdata['label']} — Classic Theme", fg=TEXT_MUTED)
         else:
-            self.sig_lbl.configure(text="◆ Custom Palette Mode", fg=TEXT_MUTED)
+            self.sig_lbl.configure(text="Custom Palette Mode", fg=TEXT_MUTED)
         self._show_theme_hover(None)
 
         active = get_active_synergies(self.cfg)
         if active:
-            lines = [f"⚡ SYNERGY: {title} — {desc}" for _k, title, desc in active]
-            self.syn_lbl.configure(text="\n".join(lines), fg="#ffd166", font=("Segoe UI", 8, "bold"))
-            self.synergy_box.configure(highlightbackground="#ffd166", bg="#171422")
-            self.sig_lbl.configure(bg="#171422")
-            self.syn_lbl.configure(bg="#171422")
+            lines = [f"Synergy: {title} — {desc}" for _k, title, desc in active]
+            self.syn_lbl.configure(text="\n".join(lines), fg=WARN_COLOR, font=("Segoe UI", 8, "bold"))
+            self.synergy_box.configure(highlightbackground=WARN_COLOR, bg="#1c1917")
+            self.sig_lbl.configure(bg="#1c1917")
+            self.syn_lbl.configure(bg="#1c1917")
         else:
             hints = get_theme_synergy_hints(preset)
             if hints:
@@ -1273,10 +1290,10 @@ class CursorStudioApp(tk.Tk):
                     font=("Segoe UI", 8),
                 )
             else:
-                self.syn_lbl.configure(text="Select a theme with combos to unlock mutated effects.", fg="#5b7194", font=("Segoe UI", 8))
-            self.synergy_box.configure(highlightbackground=BORDER, bg="#0a1224")
-            self.sig_lbl.configure(bg="#0a1224")
-            self.syn_lbl.configure(bg="#0a1224")
+                self.syn_lbl.configure(text="Select a theme with combos to unlock mutated effects.", fg=TEXT_MUTED, font=("Segoe UI", 8))
+            self.synergy_box.configure(highlightbackground=BORDER, bg=BG_ROOT)
+            self.sig_lbl.configure(bg=BG_ROOT)
+            self.syn_lbl.configure(bg=BG_ROOT)
 
     def _refresh_celestial_exclusive_btn(self):
         is_cel = self.cfg.get("preset") == "celestial_nebula"
@@ -1284,8 +1301,8 @@ class CursorStudioApp(tk.Tk):
         if is_cel:
             self.btn_celestial_exclusive.configure(
                 state="normal",
-                text="✦ Celestial Cosmos — Iron Star → Nameless Sun → Black Hole  [ACTIVE]" if active else "✦ Celestial Cosmos — Iron Star → Nameless Sun → Black Hole  (Celestial Exclusive)",
-                bg="#3a1c66" if active else "#191536",
+                text="Celestial Cosmos — Iron Star → Nameless Sun → Black Hole  [ACTIVE]" if active else "Celestial Cosmos — Iron Star → Nameless Sun → Black Hole  (Celestial Exclusive)",
+                bg="#2e2447" if active else "#1f1b2e",
                 fg="#ffffff" if active else "#c4b5ff",
                 highlightthickness=2 if active else 1,
                 highlightbackground="#d90429" if active else "#49377a",
@@ -1294,9 +1311,9 @@ class CursorStudioApp(tk.Tk):
         else:
             self.btn_celestial_exclusive.configure(
                 state="disabled",
-                text="✦ Celestial Cosmos  (Switch to Celestial Nebula theme to unlock)",
-                bg="#0e1424",
-                fg="#4b5a75",
+                text="Celestial Cosmos  (Switch to Celestial Nebula theme to unlock)",
+                bg=BG_ROOT,
+                fg=TEXT_MUTED,
                 highlightthickness=1,
                 highlightbackground=BORDER,
                 cursor="arrow",
@@ -1311,14 +1328,14 @@ class CursorStudioApp(tk.Tk):
                 self.dismantle_trail_wrap.pack(fill="x", pady=(0, 8), after=self.seg_trail)
             self.btn_dismantle_trail_exclusive.configure(
                 command=lambda: self._on_trail_style_change("dismantle_slash"),
-                text="⚔ Razor-Glass Hairline — Surgical Cut Trace  [ACTIVE]"
+                text="Razor-Glass Hairline — Surgical Cut Trace  [ACTIVE]"
                 if active
-                else "⚔ Razor-Glass Hairline  (Crimson Katana Exclusive)",
-                bg="#520a1f" if active else "#220a13",
-                fg="#ffffff" if active else "#ff99b3",
-                activebackground="#4d1022",
+                else "Razor-Glass Hairline  (Crimson Katana Exclusive)",
+                bg="#36141d" if active else "#211317",
+                fg="#ffffff" if active else "#fda4af",
+                activebackground="#421c24",
                 highlightthickness=2 if active else 1,
-                highlightbackground="#ff1744" if active else "#6b1b32",
+                highlightbackground="#f43f5e" if active else "#6b2333",
             )
         elif preset == "cyber_prism":
             active = cur_t == "prism_beam"
@@ -1326,14 +1343,14 @@ class CursorStudioApp(tk.Tk):
                 self.dismantle_trail_wrap.pack(fill="x", pady=(0, 8), after=self.seg_trail)
             self.btn_dismantle_trail_exclusive.configure(
                 command=lambda: self._on_trail_style_change("prism_beam"),
-                text="◆ Prismatic Refraction Beam — Chromatic Split Rails  [ACTIVE]"
+                text="Prismatic Refraction Beam — Chromatic Split Rails  [ACTIVE]"
                 if active
-                else "◆ Prismatic Refraction Beam  (Cyber Prism Exclusive)",
-                bg="#0a334d" if active else "#0c1b30",
-                fg="#ffffff" if active else "#7ceeff",
+                else "Prismatic Refraction Beam  (Cyber Prism Exclusive)",
+                bg=ACCENT_DARK if active else "#13202e",
+                fg="#ffffff" if active else "#7dd3fc",
                 activebackground="#124a6e",
                 highlightthickness=2 if active else 1,
-                highlightbackground="#00ebff" if active else "#24557a",
+                highlightbackground=ACCENT if active else "#24557a",
             )
         else:
             if self.dismantle_trail_wrap.winfo_ismapped():
@@ -1348,14 +1365,14 @@ class CursorStudioApp(tk.Tk):
                 self.cleave_ripple_wrap.pack(fill="x", pady=(0, 8), after=self.seg_ripple)
             self.btn_cleave_ripple_exclusive.configure(
                 command=lambda: self._on_ripple_style_change("cleave_impact"),
-                text="⚔ Malevolent Cleave (L-Click) & WCS (R-Click)  [ACTIVE]"
+                text="Malevolent Cleave (L-Click) & WCS (R-Click)  [ACTIVE]"
                 if active
-                else "⚔ Malevolent Cleave & WCS  (Crimson Katana Exclusive)",
-                bg="#520a1f" if active else "#220a13",
-                fg="#ffffff" if active else "#ff99b3",
-                activebackground="#4d1022",
+                else "Malevolent Cleave & WCS  (Crimson Katana Exclusive)",
+                bg="#36141d" if active else "#211317",
+                fg="#ffffff" if active else "#fda4af",
+                activebackground="#421c24",
                 highlightthickness=2 if active else 1,
-                highlightbackground="#ff1744" if active else "#6b1b32",
+                highlightbackground="#f43f5e" if active else "#6b2333",
             )
         elif preset == "cyber_prism":
             active = cur_r == "prism_shatter"
@@ -1363,14 +1380,14 @@ class CursorStudioApp(tk.Tk):
                 self.cleave_ripple_wrap.pack(fill="x", pady=(0, 8), after=self.seg_ripple)
             self.btn_cleave_ripple_exclusive.configure(
                 command=lambda: self._on_ripple_style_change("prism_shatter"),
-                text="◆ Prism Lock-On (L-Click) & Overclock (R-Click)  [ACTIVE]"
+                text="Prism Lock-On (L-Click) & Overclock (R-Click)  [ACTIVE]"
                 if active
-                else "◆ Prismatic Shatter & Overclock  (Cyber Prism Exclusive)",
-                bg="#0a334d" if active else "#0c1b30",
-                fg="#ffffff" if active else "#7ceeff",
+                else "Prismatic Shatter & Overclock  (Cyber Prism Exclusive)",
+                bg=ACCENT_DARK if active else "#13202e",
+                fg="#ffffff" if active else "#7dd3fc",
                 activebackground="#124a6e",
                 highlightthickness=2 if active else 1,
-                highlightbackground="#00ebff" if active else "#24557a",
+                highlightbackground=ACCENT if active else "#24557a",
             )
         else:
             if self.cleave_ripple_wrap.winfo_ismapped():
@@ -1379,10 +1396,10 @@ class CursorStudioApp(tk.Tk):
     def _refresh_bgm_button(self):
         on = bool(self.cfg.get("bgm_enabled", True))
         self.btn_bgm_quick.configure(
-            text="🔇 Stop Music" if on else "♪ Play Music",
-            bg="#3a1222" if on else BG_INPUT,
-            fg="#ff7b9c" if on else TEXT_MUTED,
-            activebackground="#571b33" if on else "#1c2a47",
+            text="Stop Music" if on else "Play Music",
+            bg="#2d161b" if on else BG_INPUT,
+            fg="#fda4af" if on else TEXT_MUTED,
+            activebackground="#421c24" if on else "#2d333b",
         )
 
     def _refresh_cursor_preview_cache(self):
@@ -1390,7 +1407,8 @@ class CursorStudioApp(tk.Tk):
         self._preview_gen_token += 1
         token = self._preview_gen_token
         cfg_snap = dict(self.cfg)
-        prev_px = max(24, min(192, int(cfg_snap.get("cursor_size", 32))))
+        raw_sz = max(24, min(192, int(cfg_snap.get("cursor_size", 32))))
+        prev_px = max(24, min(256, int(round(raw_sz * _get_dpi_scale()))))
         hx, hy = get_pointer_hotspot(cfg_snap)
         self._preview_hotspot = (
             max(0, min(prev_px - 1, round(hx * prev_px / 64.0))),
@@ -1414,16 +1432,19 @@ class CursorStudioApp(tk.Tk):
             self._preview_fps = 60.0
 
         src_px = 64 if prev_px <= 48 else (96 if prev_px <= 96 else 128)
-        p0 = phase_plan[0] if phase_plan is not None else None
-        im0 = render_violent_prism_frame(src_px, 0, n_prev, mode="arrow", cfg=cfg_snap, phase_override=p0).resize(
-            (prev_px, prev_px), Image.Resampling.LANCZOS
-        )
-        if prev_px <= 64:
-            im0 = im0.filter(SHARPEN_PREVIEW)
-        self._preview_frames = [im0]
-        self._preview_tk_frames = [ImageTk.PhotoImage(im0)]
-        self._preview_seq = None
-        self._last_cur_idx = -1
+        if not self._preview_tk_frames:
+            p0 = phase_plan[0] if phase_plan is not None else None
+            im0 = render_violent_prism_frame(src_px, 0, n_prev, mode="arrow", cfg=cfg_snap, phase_override=p0).resize(
+                (prev_px, prev_px), Image.Resampling.LANCZOS
+            )
+            if prev_px <= 64:
+                im0 = im0.filter(SHARPEN_PREVIEW)
+            self._preview_frames = [im0]
+            self._preview_tk_frames = [ImageTk.PhotoImage(im0)]
+            self._preview_seq = None
+            self._last_cur_idx = -1
+        else:
+            im0 = None
 
         def fill_anim():
             try:
@@ -1439,10 +1460,18 @@ class CursorStudioApp(tk.Tk):
                     return im.filter(SHARPEN_PREVIEW) if prev_px <= 64 else im
 
                 with ThreadPoolExecutor(max_workers=workers) as ex:
-                    rest = list(ex.map(_r_one, range(1, n_prev)))
+                    first_im = im0 if im0 is not None else _r_one(0)
+                    if n_prev > 30:
+                        quick = list(ex.map(_r_one, range(1, 25)))
+                        if token != self._preview_gen_token or self._closed:
+                            return
+                        self._ready_preview = (token, [first_im] + quick, None)
+                        rest = quick + list(ex.map(_r_one, range(25, n_prev)))
+                    else:
+                        rest = list(ex.map(_r_one, range(1, n_prev)))
                 if token != self._preview_gen_token or self._closed:
                     return
-                self._ready_preview = (token, [im0] + rest, seq_plan)
+                self._ready_preview = (token, [first_im] + rest, seq_plan)
             except Exception:
                 pass
 
@@ -1537,7 +1566,7 @@ class CursorStudioApp(tk.Tk):
             self._schedule_cursor_build()
         else:
             threading.Thread(target=apply_cursor_size, args=(new_sz,), daemon=True).start()
-            self._set_status(f"✓ Resized cursor to {new_sz}px!", OK_COLOR)
+            self._set_status(f"Resized cursor to {new_sz}px.", OK_COLOR)
 
     def _on_cursor_size_change(self, val: float):
         if self._syncing:
@@ -1561,7 +1590,7 @@ class CursorStudioApp(tk.Tk):
         for aid, btn in self.addon_btns.items():
             on = aid in active_set
             btn.configure(
-                bg="#142b47" if on else BG_INPUT,
+                bg=ACCENT_DARK if on else BG_INPUT,
                 fg=ACCENT if on else TEXT_MUTED,
                 highlightthickness=1,
                 highlightbackground=ACCENT if on else BORDER,
@@ -1636,10 +1665,10 @@ class CursorStudioApp(tk.Tk):
         self._refresh_bgm_button()
         if on:
             self._update_bgm_playback(regenerate=False)
-            self._set_status("♪ Background music resumed.", OK_COLOR)
+            self._set_status("Background music resumed.", OK_COLOR)
         else:
             self._stop_bgm_now()
-            self._set_status("🔇 Background music shut off.", TEXT_MUTED)
+            self._set_status("Background music muted.", TEXT_MUTED)
         self.cfg = save_config(self.cfg)
 
     def _on_bgm_change(self):
@@ -1759,12 +1788,12 @@ class CursorStudioApp(tk.Tk):
         self.cfg = save_config(self.cfg)
         self._ensure_trail_running(force_restart=False)
         if not self._building:
-            self._set_status("✓ Live trail, click ripple & audio synced!", OK_COLOR)
+            self._set_status("Trail, click ripple & audio synced.", OK_COLOR)
 
     def _make_new_default(self):
         self.cfg = save_config(self.cfg)
         save_user_default(self.cfg)
-        self._set_status("★ Saved current setup as your new Default!", OK_COLOR)
+        self._set_status("Saved current setup as default.", OK_COLOR)
 
     def _reset_defaults(self):
         self.cfg = save_config(load_user_default())
@@ -1773,7 +1802,7 @@ class CursorStudioApp(tk.Tk):
         self._update_bgm_playback(regenerate=True)
         self._ensure_trail_running(force_restart=False)
         self._trigger_cursor_build()
-        self._set_status("↺ Restored your Default setup!", OK_COLOR)
+        self._set_status("Restored default setup.", OK_COLOR)
 
     def _export_showcase_gif(self, transparent: bool = False):
         if self._exporting_gif:
@@ -1852,7 +1881,7 @@ class CursorStudioApp(tk.Tk):
                     )
 
                 size_kb = os.path.getsize(out_path) / 1024.0
-                self.after(0, lambda: self._set_status(f"✓ Exported {out_name} ({size_kb:.0f} KB) to Downloads!", OK_COLOR))
+                self.after(0, lambda: self._set_status(f"Exported {out_name} ({size_kb:.0f} KB) to Downloads.", OK_COLOR))
             except Exception as exc:
                 try:
                     import traceback
@@ -1902,7 +1931,7 @@ class CursorStudioApp(tk.Tk):
                         if self._pending_cfg is not None:
                             continue
 
-                    self.after(0, lambda: self._set_status("✓ Pointer applied! Finishing secondary cursors...", OK_COLOR))
+                    self.after(0, lambda: self._set_status("Pointer applied. Finishing secondary cursors...", OK_COLOR))
 
                     # Phase 2: Secondary cursors (ibeam, busy, resize, etc.) in ~0.8s
                     build_secondary_cursors(cur_cfg)
@@ -1912,7 +1941,7 @@ class CursorStudioApp(tk.Tk):
                         if self._pending_cfg is not None:
                             continue
                         self._building = False
-                    self.after(0, lambda: self._set_status("✓ Active on Windows! All changes sync automatically.", OK_COLOR))
+                    self.after(0, lambda: self._set_status("Active on Windows — all changes sync automatically.", OK_COLOR))
                     break
                 except Exception as exc:
                     with self._build_lock:
