@@ -1961,140 +1961,369 @@ def _render_outside_addon(
     geo: dict,
     obsidian,
 ):
-    out_mask = (sd_blade > 0.015)
+    out_mask = (sd_blade > 0.016)
 
     if effect_id == "quantum_gears":
         gears = [
-            ((0.63, 0.34) if mode in ("arrow", "help") else (0.65, 0.32), 0.145, 8, phase * tau * 2.0, c_outline),
-            ((0.50, 0.62) if mode in ("arrow", "help") else (0.52, 0.60), 0.110, 6, -phase * tau * (8.0 / 3.0) + 0.35, c_pattern),
+            ((0.58, 0.34) if mode in ("arrow", "help") else (0.60, 0.32), 0.115, 8, phase * tau * 2.0, c_outline),
+            ((0.46, 0.56) if mode in ("arrow", "help") else (0.48, 0.54), 0.088, 6, -phase * tau * (8.0 / 3.0) + 0.35, c_pattern),
         ]
         for (gcx, gcy), gr, teeth, rot, gcol in gears:
             dx_g, dy_g = x - gcx, y - gcy
             rg = np.sqrt(dx_g * dx_g + dy_g * dy_g) + 1e-8
             ag = np.arctan2(dy_g, dx_g) + rot
-            tooth = 0.022 * np.tanh(3.5 * np.cos(teeth * ag))
+            tooth = 0.016 * np.tanh(4.0 * np.cos(teeth * ag))
             d_outer = np.abs(rg - (gr + tooth))
-            d_inner = np.abs(rg - (gr * 0.52))
+            d_inner = np.abs(rg - (gr * 0.48))
             spokes = np.abs(np.sin((teeth * 0.5) * ag)) * rg
-            d_spokes = np.where((rg < gr * 0.92) & (rg > gr * 0.22), spokes, 1e9)
-            d_gear = np.minimum(np.minimum(d_outer, d_inner), d_spokes)
-            d_gear = np.where(out_mask, d_gear, 1e9)
-            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.012, 0.024, d_gear)) * 0.94 * border_fade)
-            canvas = additive_glow(canvas, gcol * 0.85 + c_core * 0.15, (1.0 - smoothstep(0.004, 0.014, d_gear)) * 0.96 * border_fade)
-            canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.006, d_outer)) * 0.65 * border_fade)
+            d_spokes = np.where((rg < gr * 0.88) & (rg > gr * 0.22), spokes, 1e9)
+            d_gear = np.where(out_mask, np.minimum(np.minimum(d_outer, d_inner), d_spokes), 1e9)
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.016, d_gear)) * 0.92 * border_fade)
+            canvas = additive_glow(canvas, gcol * 0.85 + c_core * 0.15, (1.0 - smoothstep(0.003, 0.009, d_gear)) * 0.95 * border_fade)
 
     elif effect_id == "quantum_tesseract":
-        qcx, qcy = (0.48, 0.44) if mode in ("arrow", "help") else (0.50, 0.42)
+        qcx, qcy = (0.40, 0.40) if mode in ("arrow", "help") else (0.42, 0.38)
         dx_q, dy_q = x - qcx, y - qcy
         rq = np.sqrt(dx_q * dx_q + dy_q * dy_q) + 1e-8
         ang_q = np.arctan2(dy_q, dx_q)
-        r_out_w = 0.30 + 0.030 * np.sin(5.0 * ang_q - phase * tau * 2.0)
-        r_in_w = 0.215 + 0.022 * np.sin(5.0 * ang_q + phase * tau * 2.0)
+        r_out_w = 0.25 + 0.022 * np.sin(5.0 * ang_q - phase * tau * 2.0)
+        r_in_w = 0.18 + 0.016 * np.sin(5.0 * ang_q + phase * tau * 2.0)
         c_r, s_r = math.cos(phase * tau), math.sin(phase * tau)
         rx = dx_q * c_r - dy_q * s_r
         ry = dx_q * s_r + dy_q * c_r
-        d_sq = np.abs(np.maximum(np.abs(rx), np.abs(ry)) - 0.24)
+        d_sq = np.abs(np.maximum(np.abs(rx), np.abs(ry)) - 0.19)
         d_w_out = np.where(out_mask, np.abs(rq - r_out_w), 1e9)
         d_w_in = np.where(out_mask, np.abs(rq - r_in_w), 1e9)
         d_sq_m = np.where(out_mask, d_sq, 1e9)
         d_all = np.minimum(np.minimum(d_w_out, d_w_in), d_sq_m)
-        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.016, 0.032, d_all)) * 0.92 * border_fade)
-        canvas = additive_glow(canvas, c_pattern * 0.8 + c_core * 0.2, (1.0 - smoothstep(0.005, 0.016, d_w_out)) * 0.98 * border_fade)
-        canvas = additive_glow(canvas, c_outline * 0.8 + c_core * 0.2, (1.0 - smoothstep(0.005, 0.015, d_w_in)) * 0.92 * border_fade)
-        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.003, 0.010, d_sq_m)) * 0.72 * border_fade)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.010, 0.020, d_all)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_pattern * 0.8 + c_core * 0.2, (1.0 - smoothstep(0.003, 0.010, d_w_out)) * 0.96 * border_fade)
+        canvas = additive_glow(canvas, c_outline * 0.8 + c_core * 0.2, (1.0 - smoothstep(0.003, 0.009, d_w_in)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.007, d_sq_m)) * 0.72 * border_fade)
         for k in range(3):
             p_ang = phase * tau * 2.0 + k * (tau / 3.0)
-            pr = 0.30 + 0.030 * math.sin(5.0 * p_ang - phase * tau * 2.0)
+            pr = 0.25 + 0.022 * math.sin(5.0 * p_ang - phase * tau * 2.0)
             d_ph = np.where(out_mask, np.sqrt((x - (qcx + math.cos(p_ang) * pr)) ** 2 + (y - (qcy + math.sin(p_ang) * pr)) ** 2), 1e9)
-            canvas = additive_glow(canvas, c_core, np.exp(-((d_ph / 0.024) ** 2)) * 0.98 * border_fade)
+            canvas = additive_glow(canvas, c_core, np.exp(-((d_ph / 0.018) ** 2)) * 0.95 * border_fade)
 
     elif effect_id == "astral_astrolabe":
-        acx, acy = (0.46, 0.45) if mode in ("arrow", "help") else (0.48, 0.43)
+        acx, acy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
         dx_a, dy_a = x - acx, y - acy
         ra = np.sqrt(dx_a * dx_a + dy_a * dy_a) + 1e-8
         aa = np.arctan2(dy_a, dx_a)
-        d_r1 = np.abs(ra - 0.365)
-        d_r2 = np.abs(ra - 0.285)
+        d_r1 = np.abs(ra - 0.285)
+        d_r2 = np.abs(ra - 0.225)
         ticks = np.abs(np.sin(12.0 * (aa + phase * tau)))
-        tick_band = (1.0 - smoothstep(0.015, 0.032, np.abs(ra - 0.325))) * (1.0 - smoothstep(0.08, 0.22, ticks))
+        tick_band = (1.0 - smoothstep(0.010, 0.022, np.abs(ra - 0.255))) * (1.0 - smoothstep(0.06, 0.18, ticks))
         card = np.abs(np.sin(2.0 * (aa - phase * tau)))
-        needle_band = (1.0 - smoothstep(0.02, 0.08, card)) * (ra > 0.24) * (ra < 0.41)
+        needle_band = (1.0 - smoothstep(0.015, 0.06, card)) * (ra > 0.19) * (ra < 0.32)
         d_rings = np.where(out_mask, np.minimum(d_r1, d_r2), 1e9)
-        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.012, 0.024, d_rings)) * 0.90 * border_fade)
-        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.004, 0.013, np.where(out_mask, d_r1, 1e9))) * 0.95 * border_fade)
-        canvas = additive_glow(canvas, c_pattern, (1.0 - smoothstep(0.004, 0.012, np.where(out_mask, d_r2, 1e9))) * 0.90 * border_fade)
-        canvas = additive_glow(canvas, c_core, np.where(out_mask, np.maximum(tick_band * 0.7, needle_band * 0.95), 0.0) * border_fade)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.016, d_rings)) * 0.88 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, np.where(out_mask, d_r1, 1e9))) * 0.95 * border_fade)
+        canvas = additive_glow(canvas, c_pattern, (1.0 - smoothstep(0.003, 0.008, np.where(out_mask, d_r2, 1e9))) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_core, np.where(out_mask, np.maximum(tick_band * 0.65, needle_band * 0.92), 0.0) * border_fade)
 
     elif effect_id == "void_sigil":
-        vcx, vcy = (0.46, 0.46) if mode in ("arrow", "help") else (0.48, 0.44)
+        vcx, vcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
         dx_v, dy_v = x - vcx, y - vcy
         rv = np.sqrt(dx_v * dx_v + dy_v * dy_v) + 1e-8
         av = np.arctan2(dy_v, dx_v)
-        d_circ = np.abs(rv - 0.355)
+        d_circ = np.abs(rv - 0.28)
         a1 = (av + phase * tau) % (tau / 3.0) - (tau / 6.0)
         a2 = (av - phase * tau + math.pi / 3.0) % (tau / 3.0) - (tau / 6.0)
-        d_t1 = np.abs(rv * np.cos(a1) - 0.175)
-        d_t2 = np.abs(rv * np.cos(a2) - 0.175)
-        d_hex = np.where((rv < 0.36) & out_mask, np.minimum(d_t1, d_t2), 1e9)
+        d_t1 = np.abs(rv * np.cos(a1) - 0.14)
+        d_t2 = np.abs(rv * np.cos(a2) - 0.14)
+        d_hex = np.where((rv < 0.285) & out_mask, np.minimum(d_t1, d_t2), 1e9)
         d_circ_m = np.where(out_mask, d_circ, 1e9)
         d_sig = np.minimum(d_hex, d_circ_m)
-        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.012, 0.025, d_sig)) * 0.92 * border_fade)
-        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.004, 0.013, d_circ_m)) * 0.95 * border_fade)
-        canvas = additive_glow(canvas, c_pattern * 0.75 + c_core * 0.25, (1.0 - smoothstep(0.004, 0.012, d_hex)) * 0.88 * border_fade)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.017, d_sig)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, d_circ_m)) * 0.94 * border_fade)
+        canvas = additive_glow(canvas, c_pattern * 0.75 + c_core * 0.25, (1.0 - smoothstep(0.003, 0.008, d_hex)) * 0.85 * border_fade)
         for k in range(6):
             na = -phase * tau + k * (tau / 6.0)
-            nx = vcx + math.cos(na) * 0.355
-            ny = vcy + math.sin(na) * 0.355
+            nx = vcx + math.cos(na) * 0.28
+            ny = vcy + math.sin(na) * 0.28
             dn = np.where(out_mask, np.sqrt((x - nx) ** 2 + (y - ny) ** 2), 1e9)
             pulse = 0.65 + 0.35 * math.sin(phase * tau * 2.0 + k * 1.05)
-            canvas = additive_glow(canvas, c_core, np.exp(-((dn / 0.020) ** 2)) * pulse * border_fade)
+            canvas = additive_glow(canvas, c_core, np.exp(-((dn / 0.015) ** 2)) * pulse * border_fade)
 
     elif effect_id == "plasma_wings":
-        wcx, wcy = (0.42, 0.48) if mode in ("arrow", "help") else (0.44, 0.46)
-        breath = 0.025 * math.sin(phase * tau * 2.0)
+        wcx, wcy = (0.36, 0.42) if mode in ("arrow", "help") else (0.38, 0.40)
+        breath = 0.018 * math.sin(phase * tau * 2.0)
         for side in (-1.0, 1.0):
             for layer_i, (ang_deg, length, wcol) in enumerate([
-                (22.0, 0.38 + breath, c_outline),
-                (44.0, 0.33 + breath * 0.8, c_pattern),
-                (66.0, 0.27 + breath * 0.6, c_outline * 0.6 + c_core * 0.4),
+                (26.0, 0.30 + breath, c_outline),
+                (48.0, 0.26 + breath * 0.8, c_pattern),
+                (70.0, 0.21 + breath * 0.6, c_outline * 0.6 + c_core * 0.4),
             ]):
                 ang = math.radians(-90.0 + side * ang_deg)
-                ax, ay = wcx + side * 0.08, wcy - 0.02 + layer_i * 0.055
+                ax, ay = wcx + side * 0.06, wcy - 0.01 + layer_i * 0.045
                 bx, by = ax + math.cos(ang) * length, ay + math.sin(ang) * length
                 d_f = np.where(out_mask, sd_segment(x, y, ax, ay, bx, by), 1e9)
-                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.015, 0.028, d_f)) * 0.90 * border_fade)
-                canvas = additive_glow(canvas, wcol, (1.0 - smoothstep(0.005, 0.016, d_f)) * 0.95 * border_fade)
-                canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.006, d_f)) * 0.65 * border_fade)
+                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.010, 0.019, d_f)) * 0.88 * border_fade)
+                canvas = additive_glow(canvas, wcol, (1.0 - smoothstep(0.003, 0.010, d_f)) * 0.94 * border_fade)
 
     elif effect_id == "shrine_torii":
-        scx, scy = (0.46, 0.46) if mode in ("arrow", "help") else (0.48, 0.44)
+        scx, scy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
         dx_s, dy_s = x - scx, y - scy
         rs = np.sqrt(dx_s * dx_s + dy_s * dy_s) + 1e-8
         angs = np.arctan2(dy_s, dx_s)
-        r_seal = 0.285 + 0.065 * np.cos(3.0 * (angs - phase * tau))
+        r_seal = 0.225 + 0.048 * np.cos(3.0 * (angs - phase * tau))
         d_seal = np.where(out_mask, np.abs(rs - r_seal), 1e9)
-        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.014, 0.028, d_seal)) * 0.94 * border_fade)
-        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.005, 0.015, d_seal)) * 0.95 * border_fade)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.009, 0.018, d_seal)) * 0.92 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.010, d_seal)) * 0.95 * border_fade)
         for k in range(4):
             ka = phase * tau * 2.0 + k * (math.pi / 2.0)
-            cx_k, cy_k = scx + math.cos(ka) * 0.37, scy + math.sin(ka) * 0.37
+            cx_k, cy_k = scx + math.cos(ka) * 0.295, scy + math.sin(ka) * 0.295
             sa = ka + 0.95
-            hx_k, hy_k = math.cos(sa) * 0.075, math.sin(sa) * 0.075
+            hx_k, hy_k = math.cos(sa) * 0.055, math.sin(sa) * 0.055
             d_cut = np.where(out_mask, sd_segment(x, y, cx_k - hx_k, cy_k - hy_k, cx_k + hx_k, cy_k + hy_k), 1e9)
-            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.010, 0.020, d_cut)) * 0.92 * border_fade)
-            canvas = additive_glow(canvas, c_core * 0.7 + c_pattern * 0.3, (1.0 - smoothstep(0.003, 0.010, d_cut)) * 0.98 * border_fade)
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.014, d_cut)) * 0.90 * border_fade)
+            canvas = additive_glow(canvas, c_core * 0.7 + c_pattern * 0.3, (1.0 - smoothstep(0.002, 0.007, d_cut)) * 0.96 * border_fade)
 
     elif effect_id == "graviton_vortex":
-        vcx, vcy = (0.46, 0.46) if mode in ("arrow", "help") else (0.48, 0.44)
+        vcx, vcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
         dx_v, dy_v = x - vcx, y - vcy
         rv = np.sqrt(dx_v * dx_v + dy_v * dy_v) + 1e-8
         av = np.arctan2(dy_v, dx_v)
-        spiral = np.abs(np.sin(1.5 * (av - phase * tau * 2.0 + 9.5 * rv)))
-        band = (1.0 - smoothstep(0.0, 0.28, spiral)) * smoothstep(0.18, 0.26, rv) * (1.0 - smoothstep(0.36, 0.44, rv))
+        spiral = np.abs(np.sin(1.5 * (av - phase * tau * 2.0 + 11.0 * rv)))
+        band = (1.0 - smoothstep(0.0, 0.24, spiral)) * smoothstep(0.14, 0.20, rv) * (1.0 - smoothstep(0.28, 0.34, rv))
         band = np.where(out_mask, band, 0.0) * border_fade
-        canvas = alpha_over(canvas, obsidian, band * 0.78)
-        canvas = additive_glow(canvas, c_outline * 0.65 + c_pattern * 0.35, band * 0.96)
-        canvas = additive_glow(canvas, c_core, (band ** 2.2) * 0.85)
+        canvas = alpha_over(canvas, obsidian, band * 0.75)
+        canvas = additive_glow(canvas, c_outline * 0.65 + c_pattern * 0.35, band * 0.95)
+        canvas = additive_glow(canvas, c_core, (band ** 2.2) * 0.80)
+
+    elif effect_id == "chrono_pendulum":
+        ccx, ccy = (0.40, 0.40) if mode in ("arrow", "help") else (0.42, 0.38)
+        dx_c, dy_c = x - ccx, y - ccy
+        rc = np.sqrt(dx_c * dx_c + dy_c * dy_c) + 1e-8
+        ac = np.arctan2(dy_c, dx_c)
+        # Outer escapement ring with 12 Roman-style tick notches
+        d_ring = np.abs(rc - 0.275)
+        ticks = np.abs(np.sin(6.0 * ac))
+        d_tick = np.where((rc > 0.235) & (rc < 0.295), ticks * rc * 0.45, 1e9)
+        # Sweeping second hand + counter-swinging pendulum bob
+        hand_ang = -phase * tau + math.pi * 0.25
+        hx, hy = ccx + math.cos(hand_ang) * 0.27, ccy + math.sin(hand_ang) * 0.27
+        d_hand = sd_segment(x, y, ccx, ccy, hx, hy)
+        pend_ang = math.pi * 0.5 + 0.48 * math.sin(phase * tau * 2.0)
+        px_p, py_p = ccx + math.cos(pend_ang) * 0.31, ccy + math.sin(pend_ang) * 0.31
+        d_bob = np.sqrt((x - px_p) ** 2 + (y - py_p) ** 2)
+        d_all = np.where(out_mask, np.minimum(np.minimum(d_ring, d_hand), np.minimum(d_tick, d_bob - 0.024)), 1e9)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.017, d_all)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, np.where(out_mask, d_ring, 1e9))) * 0.92 * border_fade)
+        canvas = additive_glow(canvas, c_pattern, (1.0 - smoothstep(0.004, 0.010, np.where(out_mask, d_tick, 1e9))) * 0.78 * border_fade)
+        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.003, 0.008, np.where(out_mask, d_hand, 1e9))) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_core * 0.7 + c_outline * 0.3, np.exp(-((np.where(out_mask, d_bob, 1e9) / 0.026) ** 2)) * 0.98 * border_fade)
+
+    elif effect_id == "dna_helix":
+        # Twin sinusoidal strands curving diagonally beside the blade
+        u = (x - 0.34) * 0.707 + (y - 0.16) * 0.707
+        v = -(x - 0.34) * 0.707 + (y - 0.16) * 0.707
+        in_len = (u > -0.05) & (u < 0.62)
+        wave1 = 0.085 * np.sin(u * 22.0 - phase * tau * 2.0)
+        wave2 = -wave1
+        d_s1 = np.where(in_len & out_mask, np.abs(v - wave1), 1e9)
+        d_s2 = np.where(in_len & out_mask, np.abs(v - wave2), 1e9)
+        rung_grid = np.abs(np.sin(u * 22.0 - phase * tau * 2.0))
+        d_rung = np.where(in_len & out_mask & (np.abs(v) <= np.abs(wave1) + 0.010), rung_grid * 0.040, 1e9)
+        d_all = np.minimum(np.minimum(d_s1, d_s2), d_rung)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.010, 0.020, d_all)) * 0.92 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.004, 0.012, d_s1)) * 0.96 * border_fade)
+        canvas = additive_glow(canvas, c_pattern, (1.0 - smoothstep(0.004, 0.012, d_s2)) * 0.94 * border_fade)
+        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.003, 0.009, d_rung)) * 0.80 * border_fade)
+
+    elif effect_id == "orbital_satellites":
+        ocx, ocy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_o, dy_o = x - ocx, y - ocy
+        for tilt_deg, rx_r, ry_r, spd, col_o in [
+            (32.0, 0.31, 0.12, 1.0, c_outline),
+            (-36.0, 0.29, 0.11, -1.0, c_pattern),
+        ]:
+            ct, st = math.cos(math.radians(tilt_deg)), math.sin(math.radians(tilt_deg))
+            px_r = dx_o * ct + dy_o * st
+            py_r = -dx_o * st + dy_o * ct
+            re = np.sqrt((px_r / rx_r) ** 2 + (py_r / ry_r) ** 2) + 1e-8
+            d_orb = np.where(out_mask, np.abs(re - 1.0) * min(rx_r, ry_r), 1e9)
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_orb)) * 0.88 * border_fade)
+            canvas = additive_glow(canvas, col_o, (1.0 - smoothstep(0.002, 0.008, d_orb)) * 0.88 * border_fade)
+            # Orbiting satellite + fading comet tail
+            sat_a = phase * tau * spd + (0.0 if spd > 0 else 1.8)
+            sx_l, sy_l = math.cos(sat_a) * rx_r, math.sin(sat_a) * ry_r
+            sx = ocx + sx_l * ct - sy_l * st
+            sy = ocy + sx_l * st + sy_l * ct
+            d_sat = np.where(out_mask, np.sqrt((x - sx) ** 2 + (y - sy) ** 2), 1e9)
+            canvas = additive_glow(canvas, c_core, np.exp(-((d_sat / 0.022) ** 2)) * 0.98 * border_fade)
+
+    elif effect_id == "aurora_ribbon":
+        acx, acy = (0.40, 0.40) if mode in ("arrow", "help") else (0.42, 0.38)
+        dx_a, dy_a = x - acx, y - acy
+        ra = np.sqrt(dx_a * dx_a + dy_a * dy_a) + 1e-8
+        aa = np.arctan2(dy_a, dx_a)
+        curtain = 0.25 + 0.045 * np.sin(3.0 * aa - phase * tau * 2.0) + 0.025 * np.cos(5.0 * aa + phase * tau)
+        rays = 0.55 + 0.45 * np.sin(14.0 * aa + phase * tau * 2.0)
+        band = np.exp(-(((ra - curtain) / 0.036) ** 2)) * rays
+        band = np.where(out_mask, band, 0.0) * border_fade
+        canvas = alpha_over(canvas, obsidian, np.clip(band * 0.85, 0.0, 0.85))
+        canvas = additive_glow(canvas, c_pattern * 0.65 + c_outline * 0.35, band * 0.95)
+        canvas = additive_glow(canvas, c_core, (band ** 2.0) * 0.72)
+
+    elif effect_id == "lightning_tesla":
+        tcx, tcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_t, dy_t = x - tcx, y - tcy
+        rt = np.sqrt(dx_t * dx_t + dy_t * dy_t) + 1e-8
+        at = np.arctan2(dy_t, dx_t)
+        # Jagged electric arc ring + 3 snapping bolt spokes
+        jag = 0.032 * np.sin(11.0 * at + phase * tau * 4.0) + 0.018 * np.cos(19.0 * at - phase * tau * 6.0)
+        d_arc = np.where(out_mask, np.abs(rt - (0.265 + jag)), 1e9)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.016, d_arc)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.002, 0.008, d_arc)) * 0.98 * border_fade)
+        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.001, 0.004, d_arc)) * 0.85 * border_fade)
+        for k in range(3):
+            ka = phase * tau * 2.0 + k * (tau / 3.0)
+            kx, ky = tcx + math.cos(ka) * 0.27, tcy + math.sin(ka) * 0.27
+            dn = np.where(out_mask, np.sqrt((x - kx) ** 2 + (y - ky) ** 2), 1e9)
+            canvas = additive_glow(canvas, c_core, np.exp(-((dn / 0.020) ** 2)) * 0.95 * border_fade)
+
+    elif effect_id == "lotus_mandala":
+        lcx, lcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_l, dy_l = x - lcx, y - lcy
+        rl = np.sqrt(dx_l * dx_l + dy_l * dy_l) + 1e-8
+        al = np.arctan2(dy_l, dx_l)
+        breath = 0.018 * math.sin(phase * tau * 2.0)
+        p_out = 0.245 + breath + 0.055 * np.abs(np.cos(4.0 * (al + phase * tau * 0.5)))
+        p_in = 0.175 - breath * 0.5 + 0.040 * np.abs(np.cos(4.0 * (al - phase * tau * 0.5 + 0.39)))
+        d_lo = np.where(out_mask, np.abs(rl - p_out), 1e9)
+        d_li = np.where(out_mask, np.abs(rl - p_in), 1e9)
+        d_all = np.minimum(d_lo, d_li)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.017, d_all)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, d_lo)) * 0.96 * border_fade)
+        canvas = additive_glow(canvas, c_pattern * 0.7 + c_core * 0.3, (1.0 - smoothstep(0.003, 0.008, d_li)) * 0.90 * border_fade)
+
+    elif effect_id == "radar_sweep":
+        rcx, rcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_r, dy_r = x - rcx, y - rcy
+        rr = np.sqrt(dx_r * dx_r + dy_r * dy_r) + 1e-8
+        ar = np.arctan2(dy_r, dx_r)
+        d_rings = np.where(out_mask, np.minimum(np.abs(rr - 0.29), np.abs(rr - 0.21)), 1e9)
+        sweep_ang = phase * tau * 2.0
+        rel = (sweep_ang - ar) % tau
+        wedge = np.exp(-rel * 2.4) * (rr > 0.12) * (rr < 0.295) * out_mask
+        bx, by = rcx + math.cos(sweep_ang) * 0.29, rcy + math.sin(sweep_ang) * 0.29
+        d_beam = np.where(out_mask, sd_segment(x, y, rcx, rcy, bx, by), 1e9)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, np.minimum(d_rings, d_beam))) * 0.88 * border_fade)
+        canvas = additive_glow(canvas, c_pattern, wedge * 0.52 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.008, d_rings)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.007, d_beam)) * 0.96 * border_fade)
+        for k, (ba, br) in enumerate([(0.6, 0.25), (2.4, 0.27), (4.5, 0.23)]):
+            bpx, bpy = rcx + math.cos(ba) * br, rcy + math.sin(ba) * br
+            ping = max(0.0, 1.0 - ((sweep_ang - ba) % tau) / 2.6)
+            d_bp = np.where(out_mask, np.sqrt((x - bpx) ** 2 + (y - bpy) ** 2), 1e9)
+            canvas = additive_glow(canvas, c_core, np.exp(-((d_bp / 0.018) ** 2)) * ping * border_fade)
+
+    elif effect_id == "frost_crystal":
+        fcx, fcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_f, dy_f = x - fcx, y - fcy
+        rf = np.sqrt(dx_f * dx_f + dy_f * dy_f) + 1e-8
+        af = np.arctan2(dy_f, dx_f) + phase * tau
+        # 6-fold dendritic arms + chevron barbs
+        fold = np.abs(((af) % (tau / 6.0)) - (tau / 12.0))
+        d_arm = np.where((rf < 0.31) & out_mask, rf * np.sin(fold), 1e9)
+        d_barb = np.where((rf > 0.14) & (rf < 0.29) & out_mask, np.abs(np.sin(fold * 4.0 + rf * 24.0)) * 0.04, 1e9)
+        d_star = np.minimum(d_arm, np.where(out_mask, np.abs(rf - 0.24), 1e9))
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.016, d_star)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, d_arm)) * 0.95 * border_fade)
+        canvas = additive_glow(canvas, c_core * 0.7 + c_pattern * 0.3, (1.0 - smoothstep(0.003, 0.009, d_barb)) * 0.65 * border_fade)
+
+    elif effect_id == "phoenix_plume":
+        pcx, pcy = (0.44, 0.34) if mode in ("arrow", "help") else (0.46, 0.32)
+        wave = 0.12 * math.sin(phase * tau * 2.0)
+        for i, (base_a, length, col_p) in enumerate([
+            (-0.15 + wave, 0.34, c_outline),
+            (0.28 - wave * 0.8, 0.36, c_pattern),
+            (0.72 + wave * 0.6, 0.33, c_core * 0.65 + c_outline * 0.35),
+            (1.12 - wave * 0.5, 0.28, c_pattern * 0.7 + c_core * 0.3),
+        ]):
+            ax, ay = pcx - 0.01 * i, pcy + 0.04 * i
+            bx, by = ax + math.cos(base_a) * length, ay + math.sin(base_a) * length
+            d_pl = np.where(out_mask, sd_segment(x, y, ax, ay, bx, by), 1e9)
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.012, 0.022, d_pl)) * 0.90 * border_fade)
+            canvas = additive_glow(canvas, col_p, (1.0 - smoothstep(0.004, 0.014, d_pl)) * 0.98 * border_fade)
+            ex = bx + math.cos(base_a + 0.15) * 0.045 * ((phase * 2.0 + i * 0.25) % 1.0)
+            ey = by + math.sin(base_a + 0.15) * 0.045 * ((phase * 2.0 + i * 0.25) % 1.0)
+            d_em = np.where(out_mask, np.sqrt((x - ex) ** 2 + (y - ey) ** 2), 1e9)
+            canvas = additive_glow(canvas, c_core, np.exp(-((d_em / 0.020) ** 2)) * 0.95 * border_fade)
+
+    elif effect_id == "hex_shield":
+        hcx, hcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_h, dy_h = x - hcx, y - hcy
+        rh = np.sqrt(dx_h * dx_h + dy_h * dy_h) + 1e-8
+        ah = np.arctan2(dy_h, dx_h)
+        # Geodesic hexagon perimeter + inner lattice cells pulsing in scan wave
+        hex_r = 0.275 / np.maximum(0.6, np.cos((ah + phase * tau * 0.5) % (tau / 6.0) - (tau / 12.0)))
+        d_hex = np.where(out_mask, np.abs(rh - hex_r * 0.88), 1e9)
+        grid = np.abs(np.sin((x * 26.0) + np.sin(y * 18.0))) * np.abs(np.cos(y * 26.0))
+        scan = 0.45 + 0.55 * np.sin(rh * 18.0 - phase * tau * 4.0)
+        shield_fill = np.where((rh < hex_r * 0.88) & (rh > 0.16) & out_mask, (1.0 - smoothstep(0.05, 0.22, grid)) * scan, 0.0)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.016, d_hex)) * 0.90 * border_fade)
+        canvas = additive_glow(canvas, c_pattern, shield_fill * 0.72 * border_fade)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, d_hex)) * 0.96 * border_fade)
+
+    elif effect_id == "musical_eq":
+        mcx, mcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_m, dy_m = x - mcx, y - mcy
+        rm = np.sqrt(dx_m * dx_m + dy_m * dy_m) + 1e-8
+        am = np.arctan2(dy_m, dx_m)
+        # 12 radial equalizer bars pulsing with harmonic beat waves
+        bar_idx = np.floor(((am + math.pi) / tau) * 12.0)
+        bar_center = (bar_idx + 0.5) * (tau / 12.0) - math.pi
+        ang_dist = np.abs(am - bar_center)
+        bar_amp = 0.23 + 0.085 * np.abs(np.sin(bar_idx * 1.3 + phase * tau * 2.0) * np.cos(bar_idx * 0.7 - phase * tau * 3.0))
+        in_bar = (ang_dist < 0.11) & (rm >= 0.19) & (rm <= bar_amp) & out_mask
+        cap_band = np.exp(-(((rm - (bar_amp + 0.015)) / 0.010) ** 2)) * (ang_dist < 0.11) * out_mask
+        canvas = alpha_over(canvas, obsidian, in_bar.astype(np.float32) * 0.85 * border_fade)
+        canvas = additive_glow(canvas, c_outline * 0.6 + c_pattern * 0.4, in_bar.astype(np.float32) * 0.92 * border_fade)
+        canvas = additive_glow(canvas, c_core, cap_band * 0.95 * border_fade)
+
+    elif effect_id == "atom_nucleus":
+        acx, acy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_a, dy_a = x - acx, y - acy
+        for k, (tilt_deg, spd, col_a) in enumerate([
+            (0.0, 1.0, c_outline),
+            (60.0, -1.0, c_pattern),
+            (120.0, 1.0, c_outline * 0.5 + c_core * 0.5),
+        ]):
+            ct, st = math.cos(math.radians(tilt_deg)), math.sin(math.radians(tilt_deg))
+            rx_a, ry_a = 0.30, 0.105
+            px_r = dx_a * ct + dy_a * st
+            py_r = -dx_a * st + dy_a * ct
+            re = np.sqrt((px_r / rx_a) ** 2 + (py_r / ry_a) ** 2) + 1e-8
+            d_el = np.where(out_mask, np.abs(re - 1.0) * ry_a, 1e9)
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.014, d_el)) * 0.86 * border_fade)
+            canvas = additive_glow(canvas, col_a, (1.0 - smoothstep(0.002, 0.008, d_el)) * 0.88 * border_fade)
+            ea = phase * tau * 2.0 * spd + k * 2.094
+            ex_l, ey_l = math.cos(ea) * rx_a, math.sin(ea) * ry_a
+            ex = acx + ex_l * ct - ey_l * st
+            ey = acy + ex_l * st + ey_l * ct
+            d_e = np.where(out_mask, np.sqrt((x - ex) ** 2 + (y - ey) ** 2), 1e9)
+            canvas = additive_glow(canvas, c_core, np.exp(-((d_e / 0.020) ** 2)) * 0.98 * border_fade)
+
+    elif effect_id == "eclipse_corona":
+        ecx, ecy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
+        dx_e, dy_e = x - ecx, y - ecy
+        re = np.sqrt(dx_e * dx_e + dy_e * dy_e) + 1e-8
+        ae = np.arctan2(dy_e, dx_e)
+        streamers = 0.65 + 0.35 * np.sin(8.0 * ae - phase * tau * 2.0) * np.cos(5.0 * ae + phase * tau)
+        corona = np.exp(-(((re - 0.255) / 0.032) ** 2)) * streamers * out_mask * border_fade
+        d_rim = np.where(out_mask, np.abs(re - 0.24), 1e9)
+        # Diamond-ring solar flare orbiting the eclipse rim
+        fa = phase * tau - 0.7
+        fx, fy = ecx + math.cos(fa) * 0.24, ecy + math.sin(fa) * 0.24
+        d_flare = np.where(out_mask, np.sqrt((x - fx) ** 2 + (y - fy) ** 2), 1e9)
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.008, 0.020, d_rim)) * 0.92 * border_fade)
+        canvas = additive_glow(canvas, c_pattern, corona * 0.85)
+        canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, d_rim)) * 0.95 * border_fade)
+        canvas = additive_glow(canvas, c_core, np.exp(-((d_flare / 0.028) ** 2)) * 0.98 * border_fade)
 
     return canvas
 
@@ -2526,7 +2755,7 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
 
         target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
         ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
-        render_px = 128 if ani_px <= 128 else 256
+        render_px = 64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256))
         shx = max(0, min(ani_px - 1, round(hx * ani_px / 64.0)))
         shy = max(0, min(ani_px - 1, round(hy * ani_px / 64.0)))
 

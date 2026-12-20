@@ -971,28 +971,41 @@ class CursorStudioApp(tk.Tk):
             ("plasma_wings", "Seraph Wings", "Layered holographic wing feathers breathing softly"),
             ("shrine_torii", "Cursed Seal & Cuts", "3-petal seal + orbiting dismantle slash scars"),
             ("graviton_vortex", "Graviton Vortex", "3-arm swirling logarithmic galaxy spiral"),
+            ("chrono_pendulum", "Chrono Escapement", "Mechanical clockwork ring + sweeping hand + pendulum bob"),
+            ("dna_helix", "Cyber DNA Helix", "Twin counter-phasing sinusoidal strands with base-pair rungs"),
+            ("orbital_satellites", "Orbital Satellites", "3D-tilted planetary rings with orbiting satellites"),
+            ("aurora_ribbon", "Aurora Borealis", "Undulating magnetic curtain waves with ray striations"),
+            ("lightning_tesla", "Tesla Arc Coils", "Crackling high-voltage plasma arc ring + snapping nodes"),
+            ("lotus_mandala", "Cyber Lotus", "Blooming 8-petal geometric lotus with breathing calyx"),
+            ("radar_sweep", "Sonar Sweep", "Rotating tactical radar beam with fading wedge + target blips"),
+            ("frost_crystal", "Cryo Snowflake", "Rotating 6-fold dendritic ice crystal with fractal barbs"),
+            ("phoenix_plume", "Phoenix Plume", "Swept-back fiery tail feathers with rising ember sparks"),
+            ("hex_shield", "Aegis Hex Shield", "Geodesic honeycomb energy barrier with scanning wave"),
+            ("musical_eq", "Harmonic Spectrum", "Radial 12-bar equalizer ring dancing in beat waves"),
+            ("atom_nucleus", "Quantum Atom", "3 tilted electron orbital ellipses with orbiting particles"),
+            ("eclipse_corona", "Eclipse Corona", "Occulted solar rim with pulsing corona + diamond flare"),
         ]
         addon_grid = tk.Frame(tab_addons, bg=BG_CARD)
         addon_grid.pack(fill="x", pady=(0, 6))
         for idx, (aid, alabel, adesc) in enumerate(addon_specs):
-            r, c = divmod(idx, 2)
+            r, c = divmod(idx, 4)
             addon_grid.grid_columnconfigure(c, weight=1)
             b = tk.Button(
                 addon_grid,
-                text=f"  {alabel}",
+                text=alabel,
                 command=lambda k=aid: self._toggle_addon(k),
                 bg=BG_INPUT,
                 fg=TEXT_MUTED,
-                activebackground="#1c2a47",
+                activebackground="#2d333b",
                 activeforeground="#ffffff",
                 relief="flat",
                 anchor="w",
-                font=("Segoe UI", 9, "bold"),
-                padx=10,
-                pady=8,
+                font=("Segoe UI", 8, "bold"),
+                padx=8,
+                pady=6,
                 cursor="hand2",
             )
-            b.grid(row=r, column=c, sticky="ew", padx=3, pady=3)
+            b.grid(row=r, column=c, sticky="ew", padx=2, pady=2)
             b.bind("<Enter>", lambda _e, d=adesc: self.addon_desc_lbl.configure(text=d, fg=TEXT_MAIN))
             b.bind("<Leave>", lambda _e: self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED))
             self.addon_btns[aid] = b
@@ -2019,7 +2032,10 @@ class CursorStudioApp(tk.Tk):
                     # Phase 1: Instant primary pointer (arrow + hand) -> apply IMMEDIATELY!
                     build_primary_pointers(cur_cfg)
                     apply_custom(primary_only=True)
-                    apply_cursor_size(int(cur_cfg.get("cursor_size", 32)))
+                    sz_val = int(cur_cfg.get("cursor_size", 32))
+                    if sz_val != getattr(self, "_last_applied_cursor_size", None):
+                        apply_cursor_size(sz_val)
+                        self._last_applied_cursor_size = sz_val
                     t1 = time.perf_counter()
 
                     with self._build_lock:

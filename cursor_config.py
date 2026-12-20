@@ -28,7 +28,28 @@ VALID_PATTERNS = (
     "voronoi_ice",
 )
 VALID_OUTSIDE_EFFECTS = ("none", "quantum_loops", "prism_aura", "soft_glow", "spark_orbit", "electric_arcs", "celestial_cosmos")
-VALID_ADDONS = ("quantum_gears", "quantum_tesseract", "astral_astrolabe", "void_sigil", "plasma_wings", "shrine_torii", "graviton_vortex")
+VALID_ADDONS = (
+    "quantum_gears",
+    "quantum_tesseract",
+    "astral_astrolabe",
+    "void_sigil",
+    "plasma_wings",
+    "shrine_torii",
+    "graviton_vortex",
+    "chrono_pendulum",
+    "dna_helix",
+    "orbital_satellites",
+    "aurora_ribbon",
+    "lightning_tesla",
+    "lotus_mandala",
+    "radar_sweep",
+    "frost_crystal",
+    "phoenix_plume",
+    "hex_shield",
+    "musical_eq",
+    "atom_nucleus",
+    "eclipse_corona",
+)
 VALID_BORDER_STYLES = (
     "classic",
     "prism_refract",
