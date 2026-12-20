@@ -2249,10 +2249,12 @@ def _render_outside_addon(
             d_pl = np.where(out_mask, sd_segment(x, y, ax, ay, bx, by), 1e9)
             canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.012, 0.022, d_pl)) * 0.90 * border_fade)
             canvas = additive_glow(canvas, col_p, (1.0 - smoothstep(0.004, 0.014, d_pl)) * 0.98 * border_fade)
-            ex = bx + math.cos(base_a + 0.15) * 0.045 * ((phase * 2.0 + i * 0.25) % 1.0)
-            ey = by + math.sin(base_a + 0.15) * 0.045 * ((phase * 2.0 + i * 0.25) % 1.0)
+            em_t = (phase * 2.0 + i * 0.25) % 1.0
+            em_fade = math.sin(math.pi * em_t)
+            ex = bx + math.cos(base_a + 0.15) * 0.045 * em_t
+            ey = by + math.sin(base_a + 0.15) * 0.045 * em_t
             d_em = np.where(out_mask, np.sqrt((x - ex) ** 2 + (y - ey) ** 2), 1e9)
-            canvas = additive_glow(canvas, c_core, np.exp(-((d_em / 0.020) ** 2)) * 0.95 * border_fade)
+            canvas = additive_glow(canvas, c_core, np.exp(-((d_em / 0.020) ** 2)) * 0.95 * em_fade * border_fade)
 
     elif effect_id == "hex_shield":
         hcx, hcy = (0.39, 0.40) if mode in ("arrow", "help") else (0.41, 0.38)
@@ -2479,7 +2481,7 @@ def render_violent_prism_frame(
         if addon_id and addon_id != "none":
             canvas = _render_outside_addon(
                 canvas, addon_id, mode, x, y, sd_blade, verts,
-                phase, tau, frame_idx, border_fade, c_outline, c_pattern, c_core, geo, obsidian,
+                vis_phase, tau, frame_idx, border_fade, c_outline, c_pattern, c_core, geo, obsidian,
             )
 
     # 1-3. Interior Pattern (2-4 color multi-tone or classic) + Pattern Synergy + Styled Perimeter Border
