@@ -1970,6 +1970,43 @@ def _get_static_geo(size: int, mode: str, effect_kind: str) -> dict:
     return geo
 
 
+_TESSERACT_GRID_CACHE: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+
+
+def _get_tesseract_grid(ss: int) -> tuple[np.ndarray, np.ndarray]:
+    cached = _TESSERACT_GRID_CACHE.get(ss)
+    if cached is not None:
+        return cached
+    gy, gx = np.mgrid[0:ss, 0:ss].astype(np.float32)
+    gx += 0.5
+    gy += 0.5
+    _TESSERACT_GRID_CACHE[ss] = (gx, gy)
+    return gx, gy
+
+
+def _sd_quad_fast(px: np.ndarray, py: np.ndarray, quad: list[tuple[float, float]]) -> np.ndarray:
+    """Vectorized (4, H, W) signed distance to convex/general quad boundary."""
+    vx = np.array([q[0] for q in quad], dtype=np.float32)[:, None, None]
+    vy = np.array([q[1] for q in quad], dtype=np.float32)[:, None, None]
+    wx = np.roll(vx, 1, axis=0)
+    wy = np.roll(vy, 1, axis=0)
+    ex = wx - vx
+    ey = wy - vy
+    px_v = px[None, :, :] - vx
+    py_v = py[None, :, :] - vy
+    denom = ex * ex + ey * ey + 1e-12
+    t = np.clip((px_v * ex + py_v * ey) / denom, 0.0, 1.0)
+    bx = px_v - ex * t
+    by = py_v - ey * t
+    d2 = np.min(bx * bx + by * by, axis=0)
+    c1 = py[None, :, :] >= vy
+    c2 = py[None, :, :] < wy
+    c3 = ex * py_v > ey * px_v
+    flips = ((c1 & c2 & c3) | ((~c1) & (~c2) & (~c3))).sum(axis=0)
+    s = np.where((flips & 1) == 1, -1.0, 1.0).astype(np.float32)
+    return s * np.sqrt(d2)
+
+
 def render_hypercube_4d_cursor(
     size: int,
     mode: str,
@@ -1979,19 +2016,20 @@ def render_hypercube_4d_cursor(
     c_core_np: np.ndarray,
     c_body_np: np.ndarray,
 ) -> Image.Image:
-    """Render a per-pixel HDR movie-quality 4D->3D->2D optical crystal hypercube."""
+    """Render a deep contrast, movie-quality 4D->3D->2D optical crystal hypercube."""
     ss = max(96, size)
     sf = ss / 64.0
-    thickness_boost = 1.18 if size <= 48 else 1.0
+    thickness_boost = 1.15 if size <= 48 else 1.0
     tau = 2.0 * math.pi
 
     c_near = c_near_np.astype(np.float32)
     c_far = c_far_np.astype(np.float32)
     c_core = c_core_np.astype(np.float32)
     c_body = c_body_np.astype(np.float32)
-    c_obsidian = np.array([0.012, 0.024, 0.068], dtype=np.float32)
-    c_caustic = np.clip(c_near * 0.45 + np.array([0.15, 0.95, 0.72], dtype=np.float32) * 0.55, 0.0, 1.0)
-    echo_rgb = c_far * 0.65 + c_near * 0.35
+    c_obsidian = np.array([0.008, 0.016, 0.048], dtype=np.float32)
+    c_deep_glass = np.clip(c_body * 0.72 + c_far * 0.16, 0.0, 1.0)
+    c_caustic = np.clip(c_near * 0.42 + np.array([0.08, 0.92, 0.76], dtype=np.float32) * 0.58, 0.0, 1.0)
+    echo_rgb = np.clip(c_far * 0.78 + c_near * 0.22, 0.0, 1.0)
 
     def _in_place_over(sl_rgb: np.ndarray, sl_a: np.ndarray, rgb: np.ndarray, mask_a: np.ndarray) -> None:
         m = np.clip(mask_a, 0.0, 1.0)
@@ -2004,7 +2042,7 @@ def render_hypercube_4d_cursor(
         g = np.clip(glow_a, 0.0, 1.0)
         sl_rgb += rgb * g[..., None]
         np.clip(sl_rgb, 0.0, 1.0, out=sl_rgb)
-        sl_a += g * 0.94
+        sl_a += g * 0.90
         np.clip(sl_a, 0.0, 1.0, out=sl_a)
 
     is_busy = (mode == "busy")
@@ -2024,23 +2062,35 @@ def render_hypercube_4d_cursor(
     canvas = np.zeros((ss, ss, 4), dtype=np.float32)
     c_rgb = canvas[..., :3]
     c_a = canvas[..., 3]
-    gy, gx = np.mgrid[0:ss, 0:ss].astype(np.float32)
-    gx += 0.5
-    gy += 0.5
+    gx, gy = _get_tesseract_grid(ss)
 
     cx = float(np.mean(pts[:, 0]))
     cy = float(np.mean(pts[:, 1]))
 
-    # 0. Volumetric dimensional hyper-core + batched recursive 3rd nested echo tesseract
-    rc2 = (gx - cx) ** 2 + (gy - cy) ** 2
-    core_halo = np.exp(-rc2 / ((11.5 * sf) ** 2)) * 0.34 + np.exp(-rc2 / ((4.5 * sf) ** 2)) * 0.48
-    _in_place_glow(c_rgb, c_a, c_far * 0.55 + c_near * 0.45, core_halo)
+    # 0. Deep Cosmic Singularity Abyss + Swirling Nebula Wisps + 3rd Nested Echo Cube
+    cr = int(round(12.5 * sf)) + 2
+    cx0, cx1 = max(0, int(cx) - cr), min(ss, int(cx) + cr + 1)
+    cy0, cy1 = max(0, int(cy) - cr), min(ss, int(cy) + cr + 1)
+    if cx1 > cx0 and cy1 > cy0:
+        dx_c = gx[cy0:cy1, cx0:cx1] - cx
+        dy_c = gy[cy0:cy1, cx0:cx1] - cy
+        r2_c = dx_c * dx_c + dy_c * dy_c
+        r_c = np.sqrt(r2_c) + 1e-6
+        ang_c = np.arctan2(dy_c, dx_c)
+        # Swirling plasma energy tendrils trapped in deep core chamber
+        swirl = 0.5 + 0.5 * np.sin(ang_c * 4.0 - r_c * (0.45 / max(0.5, sf)) - phase * tau)
+        neb_a = np.exp(-r2_c / ((7.2 * sf) ** 2)) * (0.20 + 0.28 * swirl)
+        _in_place_glow(c_rgb[cy0:cy1, cx0:cx1], c_a[cy0:cy1, cx0:cx1], c_far * 0.72 + c_near * 0.28, neb_a)
+        # Pinpoint diamond heart sparkle inside inner core
+        d_heart = np.minimum(np.abs(dx_c) + np.abs(dy_c) * 0.25, np.abs(dy_c) + np.abs(dx_c) * 0.25)
+        heart_a = np.exp(-r2_c / ((2.2 * sf) ** 2)) * 0.65 + np.exp(-((d_heart / max(0.28, 0.38 * sf)) ** 2)) * np.exp(-r2_c / ((4.8 * sf) ** 2)) * 0.42
+        _in_place_glow(c_rgb[cy0:cy1, cx0:cx1], c_a[cy0:cy1, cx0:cx1], c_core, heart_a)
 
     e_pts = (pts - np.array([[cx, cy]])) * 0.38
     ca_e, sa_e = math.cos(phase * tau * 0.5), math.sin(phase * tau * 0.5)
     ex_r = cx + e_pts[:, 0] * ca_e - e_pts[:, 1] * sa_e
     ey_r = cy + e_pts[:, 0] * sa_e + e_pts[:, 1] * ca_e
-    ep = int(round(3.0 * sf)) + 2
+    ep = int(round(2.5 * sf)) + 2
     ex0 = max(0, int(math.floor(ex_r.min())) - ep)
     ex1 = min(ss, int(math.ceil(ex_r.max())) + ep)
     ey0 = max(0, int(math.floor(ey_r.min())) - ep)
@@ -2057,11 +2107,11 @@ def render_hypercube_4d_cursor(
         py_e = gy[ey0:ey1, ex0:ex1][None, :, :] - ay_b
         h_e = np.clip((px_e * bx_b + py_e * by_b) / den_b, 0.0, 1.0)
         d2_e = (px_e - bx_b * h_e) ** 2 + (py_e - by_b * h_e) ** 2
-        g_e = np.sum(np.exp(-d2_e / (max(0.55, 0.72 * sf) ** 2)), axis=0) * 0.28
+        g_e = np.clip(np.sum(np.exp(-d2_e / (max(0.45, 0.56 * sf) ** 2)), axis=0) * 0.22, 0.0, 0.45)
         _in_place_glow(c_rgb[ey0:ey1, ex0:ex1], c_a[ey0:ey1, ex0:ex1], echo_rgb, g_e)
 
-    # 1. 24 Back-to-Front Per-Pixel Shaded Optical Glass Panes (Chamfer bevel + studio light caustic + etched hairline)
-    sweep_ang = phase * tau + 0.55
+    # 1. 24 Back-to-Front Deep Smoked Optical Quartz Glass Panes (rich dark body -> crisp glass reflection + micro-cleavage)
+    sweep_ang = phase * tau + 0.65
     lx_dir, ly_dir = math.cos(sweep_ang), math.sin(sweep_ang)
     faces_sorted = sorted(FACES_4D, key=lambda f: sum(depth[idx] for idx in f) * 0.25)
     for f in faces_sorted:
@@ -2072,7 +2122,7 @@ def render_hypercube_4d_cursor(
             continue
         xs = [q[0] for q in quad]
         ys = [q[1] for q in quad]
-        pad = int(round(2.5 * sf)) + 2
+        pad = int(round(2.0 * sf)) + 2
         x0 = max(0, int(math.floor(min(xs))) - pad)
         x1 = min(ss, int(math.ceil(max(xs))) + pad)
         y0 = max(0, int(math.floor(min(ys))) - pad)
@@ -2082,8 +2132,8 @@ def render_hypercube_4d_cursor(
 
         px = gx[y0:y1, x0:x1]
         py = gy[y0:y1, x0:x1]
-        sd_f = sd_polygon(px, py, quad)
-        mask = 1.0 - smoothstep(-0.70 * sf, 0.60 * sf, sd_f)
+        sd_f = _sd_quad_fast(px, py, quad)
+        mask = 1.0 - smoothstep(-0.65 * sf, 0.55 * sf, sd_f)
         if not np.any(mask > 0.01):
             continue
 
@@ -2092,26 +2142,29 @@ def render_hypercube_4d_cursor(
         fresnel = max(0.0, min(1.0, 1.0 - area2d / (ss * ss * 0.075)))
 
         fcx, fcy = sum(xs) * 0.25, sum(ys) * 0.25
-        spec_proj = ((px - fcx) * lx_dir + (py - fcy) * ly_dir) / max(4.0, 12.0 * sf)
-        spec_band = np.exp(-(((spec_proj - 0.18 * math.sin(phase * tau + dm)) / 0.40) ** 2)) * (0.24 + 0.56 * u)
-        chamfer = np.exp(-np.maximum(0.0, -sd_f) / max(0.65, 1.75 * sf)) * mask
-        etch_seam = np.exp(-(((sd_f + 2.8 * sf) / max(0.45, 0.58 * sf)) ** 2)) * mask * (0.28 * u)
+        spec_proj = ((px - fcx) * lx_dir + (py - fcy) * ly_dir) / max(4.0, 10.5 * sf)
+        # Sharp narrow glass reflection glint (never muddy bright wash!)
+        spec_band = np.exp(-(((spec_proj - 0.22 * math.sin(phase * tau + dm)) / 0.22) ** 2)) * (0.28 + 0.55 * u)
+        chamfer = np.exp(-np.maximum(0.0, -sd_f) / max(0.50, 1.25 * sf)) * mask
+        etch_seam = np.exp(-(((sd_f + 2.4 * sf) / max(0.35, 0.48 * sf)) ** 2)) * mask * (0.22 * u)
+        # Subtle internal crystal facet striation line across angled quartz glass
+        cleavage = np.exp(-((((px - fcx) * ly_dir - (py - fcy) * lx_dir) / max(0.45, 0.65 * sf)) ** 2)) * mask * (0.09 * fresnel * u)
 
         pane_rgb = np.clip(
-            c_body * 0.28
-            + c_far * (0.48 * (1.0 - u))
-            + c_near * (0.70 * u)
-            + c_core * (0.36 * fresnel * u),
+            c_deep_glass * (0.85 - 0.35 * u)
+            + c_far * (0.34 * (1.0 - u))
+            + c_near * (0.38 * u)
+            + c_core * (0.20 * fresnel * u),
             0.0,
             1.0,
         )
-        pane_a = mask * (0.09 + 0.14 * u + 0.16 * fresnel)
+        pane_a = mask * (0.14 + 0.14 * u + 0.15 * fresnel)
         sl_rgb, sl_a = c_rgb[y0:y1, x0:x1], c_a[y0:y1, x0:x1]
         _in_place_over(sl_rgb, sl_a, pane_rgb, pane_a)
-        _in_place_glow(sl_rgb, sl_a, c_near * 0.6 + c_core * 0.4, chamfer * (0.14 + 0.24 * u) + etch_seam)
-        _in_place_glow(sl_rgb, sl_a, c_core, spec_band * mask * (0.10 + 0.18 * fresnel + 0.10 * u))
+        _in_place_glow(sl_rgb, sl_a, c_near * 0.65 + c_core * 0.35, chamfer * (0.14 + 0.22 * u) + etch_seam + cleavage)
+        _in_place_glow(sl_rgb, sl_a, c_core, spec_band * mask * (0.09 + 0.18 * fresnel + 0.08 * u))
 
-    # 2. 32 Depth-Sorted Analytic HDR Crystal Struts (zero-allocation in-place shader!)
+    # 2. 32 Depth-Sorted Precision-Beveled Crystal Struts (sleek razor edges — NOT washed-out neon tubes!)
     edges_sorted = sorted(EDGES_4D, key=lambda e: 0.5 * (depth[e[0]] + depth[e[1]]))
     for edge_idx, (i, j) in enumerate(edges_sorted):
         ax, ay = float(pts[i, 0]), float(pts[i, 1])
@@ -2121,7 +2174,7 @@ def render_hypercube_4d_cursor(
         dm_edge = 0.5 * (d0 + d1)
         u_edge = max(0.0, min(1.0, (dm_edge + 1.45) / 2.9))
 
-        pad = int(round((3.8 + 2.4 * u_edge) * sf)) + 2
+        pad = int(round((2.8 + 1.8 * u_edge) * sf)) + 2
         x0 = max(0, int(math.floor(min(ax, bx))) - pad)
         x1 = min(ss, int(math.ceil(max(ax, bx))) + pad)
         y0 = max(0, int(math.floor(min(ay, by))) - pad)
@@ -2135,37 +2188,40 @@ def render_hypercube_4d_cursor(
 
         u_px = np.clip(((d0 * (1.0 - t_seg) + d1 * t_seg) + 1.45) / 2.9, 0.0, 1.0)
         wu_px = np.clip(((w0 * (1.0 - t_seg) + w1 * t_seg) + 1.2) / 2.4, 0.0, 1.0)
-        r_edge = (0.58 + 0.62 * u_px) * sf * thickness_boost
+        r_edge = (0.38 + 0.42 * u_px) * sf * thickness_boost
 
         sl_rgb, sl_a = c_rgb[y0:y1, x0:x1], c_a[y0:y1, x0:x1]
-        obsidian_a = (1.0 - smoothstep(r_edge * 0.92, r_edge + 0.95 * sf, d_seg)) * (0.55 + 0.40 * u_px)
+        # Crisp dark sapphire edge casing so front struts pop vividly against both white & dark without fuzzy haloing
+        obsidian_a = (1.0 - smoothstep(r_edge * 0.95, r_edge + 0.72 * sf, d_seg)) * (0.65 + 0.32 * u_px)
         _in_place_over(sl_rgb, sl_a, c_obsidian, obsidian_a)
 
         disp_mix = c_far[None, None, :] * (1.0 - wu_px[..., None]) + c_caustic[None, None, :] * wu_px[..., None]
-        halo_a = np.exp(-((d_seg / np.maximum(0.55, r_edge * 1.85)) ** 2)) * (0.12 + 0.22 * u_px)
+        halo_a = np.exp(-((d_seg / np.maximum(0.45, r_edge * 1.65)) ** 2)) * (0.07 + 0.14 * u_px)
         _in_place_glow(sl_rgb, sl_a, disp_mix, halo_a)
 
+        # Deep saturated purple (-W) to jewel cyan (+W) metallic-crystal beam core (minimal white washout!)
         beam_rgb = np.clip(
             c_far[None, None, :] * (1.0 - wu_px[..., None]) + c_near[None, None, :] * wu_px[..., None]
-            + c_core[None, None, :] * (np.maximum(0.0, u_px - 0.54) * 0.85)[..., None],
+            + c_core[None, None, :] * (np.maximum(0.0, u_px - 0.70) * 0.55)[..., None],
             0.0,
             1.0,
         )
-        beam_a = (1.0 - smoothstep(r_edge * 0.38, r_edge * 1.02, d_seg)) * (0.74 + 0.26 * u_px)
+        beam_a = (1.0 - smoothstep(r_edge * 0.35, r_edge * 1.02, d_seg)) * (0.78 + 0.22 * u_px)
         _in_place_over(sl_rgb, sl_a, beam_rgb, beam_a)
 
+        # Needle-thin crisp specular filament ridge + subtle gliding hyper-energy pulse!
         pulse_pos = (phase * 2.0 + edge_idx * 0.19) % 1.0
         p_dist = np.abs(((t_seg - pulse_pos + 0.5) % 1.0) - 0.5)
-        e_pulse = np.exp(-((p_dist / 0.12) ** 2)) * (0.30 + 0.50 * u_px)
-        spine_a = np.exp(-((d_seg / np.maximum(0.32, r_edge * 0.42)) ** 2)) * (0.38 + 0.44 * u_px + e_pulse)
+        e_pulse = np.exp(-((p_dist / 0.10) ** 2)) * (0.25 + 0.55 * u_px)
+        spine_a = np.exp(-((d_seg / np.maximum(0.24, r_edge * 0.28)) ** 2)) * (0.22 + 0.32 * u_px + e_pulse)
         _in_place_glow(sl_rgb, sl_a, c_core, spine_a)
 
-    # 3. 16 Machined Crystal Vertex Hubs + Anamorphic Cross-Flares + Reticle Star V0
+    # 3. 16 Machined Crystal Vertex Hubs + Selective Front Star Glints + Reticle Star V0
     for k in range(16):
         vx, vy = float(pts[k, 0]), float(pts[k, 1])
         u = max(0.0, min(1.0, (float(depth[k]) + 1.45) / 2.9))
         is_tip = (k == tip_idx)
-        pad = int(round((7.5 if is_tip else 4.8) * sf)) + 2
+        pad = int(round((6.5 if is_tip else 4.0) * sf)) + 2
         x0 = max(0, int(math.floor(vx)) - pad)
         x1 = min(ss, int(math.ceil(vx)) + pad)
         y0 = max(0, int(math.floor(vy)) - pad)
@@ -2179,22 +2235,22 @@ def render_hypercube_4d_cursor(
         sl_rgb, sl_a = c_rgb[y0:y1, x0:x1], c_a[y0:y1, x0:x1]
 
         if is_tip:
-            vr = (2.15 if size >= 48 else 2.45) * sf
-            d_oct = np.maximum(np.abs(dx) + np.abs(dy) * 0.42, np.abs(dy) + np.abs(dx) * 0.42)
-            _in_place_over(sl_rgb, sl_a, c_obsidian, (1.0 - smoothstep(vr * 1.12, vr * 1.50, r_v)) * 0.96)
-            _in_place_over(sl_rgb, sl_a, c_near, 1.0 - smoothstep(vr * 0.72, vr * 1.06, r_v))
-            flare_tip = np.exp(-((np.minimum(np.abs(dx), np.abs(dy)) / max(0.32, 0.46 * sf)) ** 2)) * np.exp(-((r_v / (4.8 * sf)) ** 2))
-            _in_place_glow(sl_rgb, sl_a, c_near * 0.45 + c_core * 0.55, flare_tip * 0.78)
-            _in_place_glow(sl_rgb, sl_a, c_core, 1.0 - smoothstep(vr * 0.25, vr * 0.62, d_oct))
+            vr = (1.85 if size >= 48 else 2.15) * sf
+            d_dia = np.abs(dx) + np.abs(dy)
+            _in_place_over(sl_rgb, sl_a, c_obsidian, (1.0 - smoothstep(vr * 1.05, vr * 1.45, r_v)) * 0.96)
+            _in_place_over(sl_rgb, sl_a, c_near, 1.0 - smoothstep(vr * 0.65, vr * 1.00, r_v))
+            flare_tip = np.exp(-((np.minimum(np.abs(dx), np.abs(dy)) / max(0.26, 0.36 * sf)) ** 2)) * np.exp(-((r_v / (4.4 * sf)) ** 2))
+            _in_place_glow(sl_rgb, sl_a, c_near * 0.4 + c_core * 0.6, flare_tip * 0.72)
+            _in_place_glow(sl_rgb, sl_a, c_core, 1.0 - smoothstep(vr * 0.25, vr * 0.75, d_dia))
         else:
-            vr = (0.68 + 0.64 * u) * sf
+            vr = (0.55 + 0.52 * u) * sf
             node_col = c_far * (1.0 - u) + c_near * u
-            _in_place_over(sl_rgb, sl_a, c_obsidian, (1.0 - smoothstep(vr * 1.05, vr * 1.50, r_v)) * (0.58 + 0.38 * u))
-            _in_place_over(sl_rgb, sl_a, node_col, (1.0 - smoothstep(vr * 0.52, vr * 1.02, r_v)) * (0.72 + 0.28 * u))
-            _in_place_glow(sl_rgb, sl_a, c_core, np.exp(-((r_v / max(0.32, vr * 0.50)) ** 2)) * (0.48 + 0.50 * u))
-            if u > 0.64:
-                star_rays = np.exp(-((np.minimum(np.abs(dx), np.abs(dy)) / max(0.28, 0.38 * sf)) ** 2)) * np.exp(-((r_v / (3.1 * sf)) ** 2))
-                _in_place_glow(sl_rgb, sl_a, c_core, star_rays * (u - 0.62) * 1.35)
+            _in_place_over(sl_rgb, sl_a, c_obsidian, (1.0 - smoothstep(vr * 1.0, vr * 1.45, r_v)) * (0.60 + 0.35 * u))
+            _in_place_over(sl_rgb, sl_a, node_col, (1.0 - smoothstep(vr * 0.48, vr * 1.0, r_v)) * (0.76 + 0.24 * u))
+            _in_place_glow(sl_rgb, sl_a, c_core, np.exp(-((r_v / max(0.26, vr * 0.45)) ** 2)) * (0.35 + 0.48 * u))
+            if u > 0.74:
+                star_rays = np.exp(-((np.minimum(np.abs(dx), np.abs(dy)) / max(0.24, 0.32 * sf)) ** 2)) * np.exp(-((r_v / (2.7 * sf)) ** 2))
+                _in_place_glow(sl_rgb, sl_a, c_core, star_rays * (u - 0.72) * 1.55)
 
     im_out = Image.fromarray((np.clip(canvas, 0.0, 1.0) * 255.0).astype(np.uint8))
     return im_out if ss == size else im_out.resize((size, size), Image.Resampling.LANCZOS)
@@ -2638,9 +2694,12 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
                     phase_plan, seq_plan, rate_plan = _build_dismantle_ani_plan(mode)
                     n_frames = len(phase_plan)
                     jif_rate = 2  # 30 FPS lag-free
-                elif cfg.get("border_style") in ("prism_refract", "hypercube_4d"):
+                elif cfg.get("border_style") == "prism_refract":
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
+                elif cfg.get("border_style") == "hypercube_4d":
+                    n_frames = 60 if mode == "arrow" else 36
+                    jif_rate = 2  # Smooth 30 FPS 2.0s cycle, fast build!
                 elif any(a in ("chrono_pendulum", "frost_crystal", "shrine_torii", "orbital_satellites") for a in (cfg.get("addons") or [])):
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
@@ -2648,8 +2707,12 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
                     n_frames = 90
                     jif_rate = 1
             elif mode in ("busy", "ibeam"):
-                n_frames = 60
-                jif_rate = 1
+                if cfg.get("border_style") == "hypercube_4d" and mode == "busy":
+                    n_frames = 36
+                    jif_rate = 2
+                else:
+                    n_frames = 60
+                    jif_rate = 1
             else:
                 n_frames = 30
                 jif_rate = 2

@@ -1527,9 +1527,12 @@ class CursorStudioApp(tk.Tk):
             phase_plan, seq_plan, _ = _build_dismantle_ani_plan("arrow")
             n_prev = len(phase_plan)
             self._preview_fps = 30.0
-        elif cfg_snap.get("border_style") in ("prism_refract", "hypercube_4d"):
+        elif cfg_snap.get("border_style") == "prism_refract":
             n_prev = 180
             self._preview_fps = 60.0
+        elif cfg_snap.get("border_style") == "hypercube_4d":
+            n_prev = 60
+            self._preview_fps = 30.0
         else:
             n_prev = 120
             self._preview_fps = 60.0
@@ -1915,7 +1918,7 @@ class CursorStudioApp(tk.Tk):
     def _load_apply_timings(self) -> dict[str, list[float]]:
         defaults = {
             "dismantle": [15.0, 10.0],
-            "hypercube_4d": [11.0, 12.0],
+            "hypercube_4d": [3.8, 5.5],
             "celestial": [11.0, 9.0],
             "standard": [4.5, 6.5],
         }
