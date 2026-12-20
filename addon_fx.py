@@ -88,6 +88,26 @@ def _mix(c1: tuple[int, int, int], c2: tuple[int, int, int], t: float) -> tuple[
     )
 
 
+def _ink_line(adapter, x0: float, y0: float, x1: float, y1: float, rgb: tuple[int, int, int], a: int, width: float = 1.5):
+    if a < 6:
+        return
+    adapter.line(x0, y0, x1, y1, 6, 10, 20, min(255, int(a * 0.82)), width + 1.8)
+    adapter.line(x0, y0, x1, y1, rgb[0], rgb[1], rgb[2], a, width)
+
+
+def _ink_circle(adapter, cx: float, cy: float, rad: float, rgb: tuple[int, int, int], a: int, width: float = 1.5):
+    if a < 6 or rad <= 0.4:
+        return
+    adapter.circle(cx, cy, rad, 6, 10, 20, int(a * 0.52), fill=False, width=width + 1.5)
+    adapter.circle(cx, cy, rad, rgb[0], rgb[1], rgb[2], a, fill=False, width=width)
+
+
+def _draw_poly_ring(adapter, pts: list[tuple[float, float]], rgb: tuple[int, int, int], a: int, width: float = 1.5):
+    n = len(pts)
+    for i in range(n):
+        _ink_line(adapter, pts[i][0], pts[i][1], pts[(i + 1) % n][0], pts[(i + 1) % n][1], rgb, a, width)
+
+
 def draw_addon_behavior_fx(
     adapter,
     pts: list,
@@ -104,6 +124,8 @@ def draw_addon_behavior_fx(
     chrono_progress: float = 0.0,
     cursor_pos: tuple[float, float] | None = None,
     chrono_history: list | None = None,
+    ripple_dur: float = 0.32,
+    ripple_size: float = 28.0,
 ) -> None:
     """Render reactive desktop motion/click/anomaly behaviors tailored per add-on."""
     if not addon_id or addon_id == "none":
@@ -271,23 +293,90 @@ def draw_addon_behavior_fx(
                 adapter.line(gx + r, gy + r, gx - r, gy + r, primary_rgb[0], primary_rgb[1], primary_rgb[2], a, width=1.2)
                 adapter.line(gx - r, gy + r, gx - r, gy - r, secondary_rgb[0], secondary_rgb[1], secondary_rgb[2], a, width=1.2)
 
-    # 2. Click-reactive behaviors (enhances active click ripples!)
-    for rx_w, ry_w, _col, born in ripples:
+    # 2. Click-reactive behaviors (Left & Right click calibrated to exact ripple_dur!)
+    r_dur_eff = max(0.14, float(ripple_dur))
+    r_rad_base = max(16.0, float(ripple_size))
+    for r_item in ripples:
+        rx_w, ry_w, _col, born = r_item[0], r_item[1], r_item[2], r_item[3]
+        is_right = bool(r_item[4]) if len(r_item) >= 5 else False
         age = now - born
-        if age < 0.0 or age > 0.45:
+        if age < 0.0 or age >= r_dur_eff:
             continue
-        t = min(1.0, age / 0.45)
+        t = age / r_dur_eff
+        ease = 1.0 - (1.0 - t) ** 2.3
+        fade = (1.0 - t) ** 1.35
         rx, ry = rx_w - ox, ry_w - oy
-        a = int(215 * opacity * (1.0 - t))
+        a = int(235 * opacity * fade)
         if a < 8:
             continue
 
         if addon_id == "chrono_pendulum":
-            # Rewinding analog clock hand spinning counterclockwise inside click!
-            rad = 10.0 + 16.0 * (1.0 - t)
-            adapter.circle(rx, ry, rad, gold[0], gold[1], gold[2], a, fill=False, width=1.5)
-            ha = -t * math.pi * 4.0
-            adapter.line(rx, ry, rx + math.cos(ha) * rad, ry + math.sin(ha) * rad, core_rgb[0], core_rgb[1], core_rgb[2], a, width=1.5)
+            if is_right:
+                # RIGHT CLICK: Temporal Hourglass Rift — dual counter-rotating astrolabe gimbals + central hourglass & time shards!
+                violet = (172, 122, 255)
+                r_oct = 8.0 + (r_rad_base * 1.18) * ease
+                r_dia = 5.0 + (r_rad_base * 0.78) * ease
+                rot_o = t * 0.65
+                rot_d = -t * 1.15 + math.pi * 0.25
+                oct_pts = [(rx + math.cos(rot_o + k * math.pi * 0.25) * r_oct, ry + math.sin(rot_o + k * math.pi * 0.25) * r_oct) for k in range(8)]
+                dia_pts = [(rx + math.cos(rot_d + k * math.pi * 0.5) * r_dia, ry + math.sin(rot_d + k * math.pi * 0.5) * r_dia) for k in range(4)]
+                _draw_poly_ring(adapter, oct_pts, dilate_rgb, a, width=1.6)
+                _draw_poly_ring(adapter, dia_pts, gold, int(a * 0.92), width=1.4)
+
+                # Central hourglass symbol (top & bottom inverse cones meeting at center)
+                hg_h = (7.5 + 3.5 * ease) * (1.0 - t * 0.35)
+                hg_w = hg_h * 0.72
+                cone_top = [(rx - hg_w, ry - hg_h), (rx + hg_w, ry - hg_h), (rx, ry)]
+                cone_bot = [(rx - hg_w, ry + hg_h), (rx + hg_w, ry + hg_h), (rx, ry)]
+                if hasattr(adapter, "poly"):
+                    adapter.poly(cone_top, violet[0], violet[1], violet[2], int(a * 0.42))
+                    adapter.poly(cone_bot, gold[0], gold[1], gold[2], int(a * 0.48))
+                _draw_poly_ring(adapter, cone_top, core_rgb, a, width=1.2)
+                _draw_poly_ring(adapter, cone_bot, gold, a, width=1.2)
+
+                # 4 diagonal temporal fracture shards flying outward past gimbal
+                for k in range(4):
+                    ang = rot_o + math.pi * 0.25 + k * (math.pi * 0.5)
+                    r0 = r_oct * 0.92
+                    r1 = r0 + (7.0 + r_rad_base * 0.35) * (1.0 - t * 0.4)
+                    sh_col = gold if k % 2 == 0 else dilate_rgb
+                    _ink_line(adapter, rx + math.cos(ang) * r0, ry + math.sin(ang) * r0, rx + math.cos(ang) * r1, ry + math.sin(ang) * r1, sh_col, a, width=1.8)
+            else:
+                # LEFT CLICK: Intricate Precision Chronometer — dual bezel rings, 12 ticks, rotating escapement hex & smooth twin rewinding hands!
+                rad = 7.0 + (r_rad_base * 0.78) * ease
+                _ink_circle(adapter, rx, ry, rad, gold, a, width=1.7)
+                _ink_circle(adapter, rx, ry, rad * 0.74, secondary_rgb, int(a * 0.78), width=1.1)
+
+                # 12 engraved clock dial indices (4 cardinals bolder & bright white-gold)
+                for k in range(12):
+                    ta = k * (math.pi / 6.0)
+                    is_card = (k % 3 == 0)
+                    r_in = rad * (0.68 if is_card else 0.78)
+                    r_out = rad * 0.95
+                    tick_col = core_rgb if is_card else gold
+                    _ink_line(
+                        adapter,
+                        rx + math.cos(ta) * r_in,
+                        ry + math.sin(ta) * r_in,
+                        rx + math.cos(ta) * r_out,
+                        ry + math.sin(ta) * r_out,
+                        tick_col,
+                        int(a * (0.95 if is_card else 0.72)),
+                        width=1.6 if is_card else 1.0,
+                    )
+
+                # Rotating inner 6-point tourbillon escapement star
+                r_gear = rad * 0.42
+                rot_g = t * 1.4
+                gear_pts = [(rx + math.cos(rot_g + k * math.pi / 3.0) * r_gear, ry + math.sin(rot_g + k * math.pi / 3.0) * r_gear) for k in range(6)]
+                _draw_poly_ring(adapter, gear_pts, gold, int(a * 0.65), width=1.0)
+
+                # Twin horological hands: shorter Hour hand + smooth counter-clockwise sweeping Second hand
+                ha_hr = -math.pi * 0.75 + t * 0.55
+                ha_sec = -math.pi * 0.5 - t * (math.pi * 1.45)
+                _ink_line(adapter, rx, ry, rx + math.cos(ha_hr) * (rad * 0.46), ry + math.sin(ha_hr) * (rad * 0.46), gold, a, width=2.0)
+                _ink_line(adapter, rx, ry, rx + math.cos(ha_sec) * (rad * 0.72), ry + math.sin(ha_sec) * (rad * 0.72), core_rgb, a, width=1.3)
+                adapter.circle(rx, ry, 2.3, core_rgb[0], core_rgb[1], core_rgb[2], a, fill=True)
 
         elif addon_id == "lightning_tesla":
             # 4 snapping electrostatic arcs bursting off click impact!

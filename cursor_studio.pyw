@@ -2195,7 +2195,7 @@ class CursorStudioApp(tk.Tk):
     def _on_canvas_click(self, event, right: bool = False):
         if self.cfg["ripple_style"] != "none":
             col = self.cfg["ripple_right_color"] if right else self.cfg["ripple_color"]
-            self.ripples.append((float(event.x), float(event.y), col, time.perf_counter()))
+            self.ripples.append((float(event.x), float(event.y), col, time.perf_counter(), bool(right)))
 
     def _get_bg_image(self, w: int, h: int) -> Image.Image:
         if self._bg_cache_img is not None and self._bg_cache_size == (w, h):
@@ -2366,7 +2366,8 @@ class CursorStudioApp(tk.Tk):
             if has_trail:
                 draw_trail(pil_adapter, self.trail_pts, 0.0, 0.0, now, t_style, hex_to_rgb_tuple(self.cfg["trail_color"]), max_age, t_op)
             if has_ripples:
-                for rx, ry, rhex, born in self.ripples:
+                for r_item in self.ripples:
+                    rx, ry, rhex, born = r_item[0], r_item[1], r_item[2], r_item[3]
                     t = (now - born) / r_dur
                     if t < 1.0:
                         draw_ripple(pil_adapter, rx, ry, t, r_style, hex_to_rgb_tuple(rhex), r_max, r_op, seed_val=born)
@@ -2387,6 +2388,8 @@ class CursorStudioApp(tk.Tk):
                     chrono_progress=chrono_prog,
                     cursor_pos=(self.mouse_x, self.mouse_y),
                     chrono_history=self._chrono_history,
+                    ripple_dur=r_dur,
+                    ripple_size=r_max,
                 )
 
             self._tk_ov_img = ImageTk.PhotoImage(overlay)

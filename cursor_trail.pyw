@@ -553,7 +553,8 @@ def render_effects(
 
     # 1. Click Ripples (all 24 creative styles via shared engine)
     if ripple_style != "none":
-        for rx, ry, col_rgb, born in ripples:
+        for r_item in ripples:
+            rx, ry, col_rgb, born = r_item[0], r_item[1], r_item[2], r_item[3]
             t = (now - born) / max_ripple_age
             if t >= 1.0:
                 continue
@@ -581,6 +582,8 @@ def render_effects(
             chrono_progress=chrono_progress,
             cursor_pos=cursor_pos,
             chrono_history=chrono_history,
+            ripple_dur=max_ripple_age,
+            ripple_size=ripple_max_rad,
         )
 
     gdiplus.GdipDeleteGraphics(gfx)
@@ -801,12 +804,12 @@ def main():
                 if sound_enabled:
                     winsound.PlaySound(wav_sukuna_left if is_sukuna_sfx else wav_left_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
                 if has_pos and ripple_style != "none":
-                    ripples.append([float(pt.x), float(pt.y), rc_left, now])
+                    ripples.append([float(pt.x), float(pt.y), rc_left, now, False])
             if r_down and not was_r:
                 if sound_enabled:
                     winsound.PlaySound(wav_sukuna_right if is_sukuna_sfx else wav_right_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
                 if has_pos and ripple_style != "none":
-                    ripples.append([float(pt.x), float(pt.y), rc_right, now])
+                    ripples.append([float(pt.x), float(pt.y), rc_right, now, True])
 
             if len(ripples) > 10:
                 ripples = ripples[-10:]
