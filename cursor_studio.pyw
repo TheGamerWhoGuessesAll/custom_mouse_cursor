@@ -1037,8 +1037,8 @@ class CursorStudioApp(tk.Tk):
                 cursor="hand2",
             )
             b.grid(row=r, column=c, sticky="ew", padx=2, pady=2)
-            b.bind("<Enter>", lambda _e, d=adesc: self.addon_desc_lbl.configure(text=d, fg=TEXT_MAIN))
-            b.bind("<Leave>", lambda _e: self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED))
+            b.bind("<Enter>", lambda _e, d=adesc: None if (self.cfg.get("border_style") == "hypercube_4d" or self.cfg.get("preset") == "tesseract_4d") else self.addon_desc_lbl.configure(text=d, fg=TEXT_MAIN))
+            b.bind("<Leave>", lambda _e: None if (self.cfg.get("border_style") == "hypercube_4d" or self.cfg.get("preset") == "tesseract_4d") else self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED))
             self.addon_btns[aid] = b
 
         self.addon_desc_lbl = tk.Label(

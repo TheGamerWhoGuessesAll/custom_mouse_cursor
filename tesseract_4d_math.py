@@ -52,32 +52,159 @@ def _build_locked_cam(target_d: np.ndarray) -> np.ndarray:
 _CAM_LOCKED = _build_locked_cam(np.array([0.48, 0.48, 0.16, -0.72]))
 
 
-def project_tesseract_locked(
-    phase: float,
-    size: int,
-    hx64: float = 16.0,
-    hy64: float = 16.0,
-    px_scale_frac: float = 0.115,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Project real 4D hypercube with V0=(-1,-1,-1,-1) rigidly pinned to cursor hotspot."""
-    tau = 2.0 * math.pi
-    t = (phase % 1.0) * tau
-    r_perp = _rot_plane(1, 2, 0.20 + 0.08 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
-    r4 = _BASIS_DIAG @ r_perp @ _BASIS_DIAG.T
-    vc = (VERTS_4D @ r4.T) @ _CAM_LOCKED.T
+# 32 deterministic interior 4D cosmic stars & nebula knots in [-0.78, 0.78]^4 (golden-ratio quasi-random)
+def _build_cosmic_stars(count: int = 32) -> np.ndarray:
+    primes = (0.61803398875, 0.32471795724, 0.22074408460, 0.16730397826)
+    pts = np.zeros((count, 4), dtype=np.float64)
+    for k in range(count):
+        for d in range(4):
+            u = ((k + 0.5) * primes[d] + 0.13 * (d + 1)) % 1.0
+            pts[k, d] = (u * 2.0 - 1.0) * 0.76
+    return pts
 
-    d4, d3 = 2.68, 4.20
+
+COSMIC_STARS_4D = _build_cosmic_stars(32)
+
+
+def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]]]:
+    """Build deterministic 4D Infinity-Mirror Hypercube lattice spanning outer faces, corners, and center."""
+    verts_list: list[np.ndarray] = [VERTS_4D.copy()]  # Tier 0: indices 0..15 (primary outer crystal shell)
+    edges: list[tuple[int, int, int]] = [(i, j, 0) for i, j in EDGES_4D]
+    offset = 16
+
+    def _add_4d_shell(scale: float, tier: int) -> int:
+        nonlocal offset
+        start = offset
+        verts_list.append(VERTS_4D * scale)
+        for i, j in EDGES_4D:
+            edges.append((offset + i, offset + j, tier))
+        offset += 16
+        return start
+
+    cube3d_v = np.array(
+        [[1.0 if (i & (1 << b)) else -1.0 for b in range(3)] + [0.0] for i in range(8)],
+        dtype=np.float64,
+    )
+    cube3d_e = [(i, j) for i in range(8) for j in range(i + 1, 8) if bin(i ^ j).count("1") == 1]
+
+    def _add_3d_chamber(cx: float, cy: float, cz: float, cw: float, half: float, tier: int, w_span: float = 0.0) -> None:
+        nonlocal offset
+        v = cube3d_v * half
+        if w_span > 0.0:
+            v[:, 3] = np.array([-w_span if (i & 1) ^ ((i >> 1) & 1) ^ ((i >> 2) & 1) else w_span for i in range(8)])
+        v[:, 0] += cx
+        v[:, 1] += cy
+        v[:, 2] += cz
+        v[:, 3] += cw
+        verts_list.append(v)
+        for i, j in cube3d_e:
+            edges.append((offset + i, offset + j, tier))
+        offset += 8
+
+    # Hero Core Hypercube (Tier 1: 0.35) + crisp inner single 3D box (Tier 2: 0.16) — clean uncluttered core!
+    hero_start = _add_4d_shell(0.35, 1)
+    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.165, 2, w_span=0.04)
+
+    # 16 Outer/Inner 4D Corner-Pocket Mirror Cubes + 16 deep nested echoes inside outer corners!
+    for k in range(16):
+        vx, vy, vz, vw = VERTS_4D[k]
+        # Bounded <= 0.90 in [-1, 1]^4 so every mirror chamber stays strictly inside the crystal silhouette
+        _add_3d_chamber(0.70 * vx, 0.70 * vy, 0.70 * vz, 0.70 * vw, 0.195, 4, w_span=0.07)
+        _add_3d_chamber(0.75 * vx, 0.75 * vy, 0.75 * vz, 0.75 * vw, 0.095, 5, w_span=0.03)
+
+    # 12 Trapezoidal Frustum Side-Window Virtual Mirror Cubes (filling side glass chambers at near & mid W!)
+    for ax in range(3):
+        for sg in (-1.0, 1.0):
+            c_near = [0.0, 0.0, 0.0]
+            c_deep = [0.0, 0.0, 0.0]
+            c_near[ax] = 0.65 * sg
+            c_deep[ax] = 0.78 * sg
+            _add_3d_chamber(c_near[0], c_near[1], c_near[2], 0.44, 0.155, 6, w_span=0.05)
+            _add_3d_chamber(c_deep[0], c_deep[1], c_deep[2], -0.24, 0.088, 5, w_span=0.03)
+
+    # Concentric Optical Wall Mirror Reflection Steps on all 24 4D faces (fills glass walls with depth lines!)
+    for f in FACES_4D:
+        f_verts = VERTS_4D[list(f)]
+        f_ctr = f_verts.mean(axis=0, keepdims=True)
+        for s_step, t_step in ((0.84, 6), (0.68, 5)):
+            verts_list.append(f_ctr + (f_verts - f_ctr) * s_step)
+            for idx_e in range(4):
+                edges.append((offset + idx_e, offset + ((idx_e + 1) & 3), t_step))
+            offset += 4
+
+    # 16 subtle internal diagonal mirror baffle seams linking outer frame corners inward toward hero shell
+    verts_list.append(VERTS_4D * 0.86)
+    outer_seam = offset
+    offset += 16
+    for k in range(16):
+        edges.append((outer_seam + k, hero_start + k, 7))
+
+    return np.vstack(verts_list), edges
+
+
+INF_VERTS_4D, INF_EDGES_4D = _build_infinity_lattice()
+
+
+def _apply_4d_perspective(vc: np.ndarray, d4: float, d3: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     w = vc[:, 3]
     sw = d4 / np.maximum(0.65, d4 - w)
     v3 = vc[:, :3] * sw[:, None]
     z3 = v3[:, 2]
     sz = d3 / np.maximum(0.85, d3 - z3)
     xy = v3[:, :2] * sz[:, None]
+    return xy, z3, w
+
+
+def project_tesseract_locked(
+    phase: float,
+    size: int,
+    hx64: float = 16.0,
+    hy64: float = 16.0,
+    px_scale_frac: float = 0.115,
+    return_stars: bool = False,
+    return_lattice: bool = False,
+) -> tuple:
+    """Project real 4D hypercube (plus optional cosmic stars & infinity-mirror lattice) with V0 pinned to hotspot."""
+    tau = 2.0 * math.pi
+    t = (phase % 1.0) * tau
+    r_perp = _rot_plane(1, 2, 0.20 + 0.08 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
+    r4 = _BASIS_DIAG @ r_perp @ _BASIS_DIAG.T
+    mat = r4.T @ _CAM_LOCKED.T
+    if return_lattice:
+        src = np.vstack([INF_VERTS_4D, COSMIC_STARS_4D])
+    elif return_stars:
+        src = np.vstack([VERTS_4D, COSMIC_STARS_4D])
+    else:
+        src = VERTS_4D
+    xy, z3, w = _apply_4d_perspective(src @ mat, d4=2.68, d3=4.20)
 
     sc = size / 64.0
     tip_px = np.array([hx64 * sc, hy64 * sc], dtype=np.float64)
     pts = (xy - xy[0:1]) * (size * px_scale_frac) + tip_px[None, :]
+    if return_lattice:
+        nv = len(INF_VERTS_4D)
+        return pts[:nv], z3[:nv], w[:nv], pts[nv:], z3[nv:], w[nv:]
+    if return_stars:
+        return pts[:16], z3[:16], w[:16], pts[16:], z3[16:], w[16:]
     return pts, z3, w
+
+
+def project_tesseract_busy(
+    phase: float,
+    size: int,
+    scale_frac: float = 0.124,
+    return_lattice: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Project centered double-isoclinic 4D hypercube + interior cosmic stars/infinity lattice cleanly."""
+    t_q = (phase % 1.0) * (math.pi * 0.5)
+    r_iso = _rot_plane(0, 3, t_q) @ _rot_plane(1, 2, t_q)
+    r_view = _rot_plane(0, 2, 0.56) @ _rot_plane(0, 1, 0.14)
+    mat = (r_view @ r_iso).T
+    src = np.vstack([INF_VERTS_4D if return_lattice else VERTS_4D, COSMIC_STARS_4D])
+    xy, z3, w = _apply_4d_perspective(src @ mat, d4=2.65, d3=4.10)
+    pts = xy * (size * scale_frac) + np.array([[size * 0.5, size * 0.5]], dtype=np.float64)
+    nv = len(INF_VERTS_4D) if return_lattice else 16
+    return pts[:nv], z3[:nv], w[:nv], pts[nv:], z3[nv:], w[nv:]
 
 
 def project_tesseract_free_fast(
