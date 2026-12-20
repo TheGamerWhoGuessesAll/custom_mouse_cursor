@@ -91,21 +91,244 @@ def _mix(c1: tuple[int, int, int], c2: tuple[int, int, int], t: float) -> tuple[
 def _ink_line(adapter, x0: float, y0: float, x1: float, y1: float, rgb: tuple[int, int, int], a: int, width: float = 1.5):
     if a < 6:
         return
-    adapter.line(x0, y0, x1, y1, 6, 10, 20, min(255, int(a * 0.82)), width + 1.8)
+    adapter.line(x0, y0, x1, y1, 10, 14, 26, min(255, int(a * 0.38)), width + 0.9)
     adapter.line(x0, y0, x1, y1, rgb[0], rgb[1], rgb[2], a, width)
 
 
 def _ink_circle(adapter, cx: float, cy: float, rad: float, rgb: tuple[int, int, int], a: int, width: float = 1.5):
     if a < 6 or rad <= 0.4:
         return
-    adapter.circle(cx, cy, rad, 6, 10, 20, int(a * 0.52), fill=False, width=width + 1.5)
+    adapter.circle(cx, cy, rad, 10, 14, 26, min(255, int(a * 0.36)), fill=False, width=width + 0.9)
     adapter.circle(cx, cy, rad, rgb[0], rgb[1], rgb[2], a, fill=False, width=width)
 
 
-def _draw_poly_ring(adapter, pts: list[tuple[float, float]], rgb: tuple[int, int, int], a: int, width: float = 1.5):
+def _draw_poly_ring(adapter, pts: list[tuple[float, float]], rgb: tuple[int, int, int], a: int, width: float = 1.5, inked: bool = False):
     n = len(pts)
+    fn = _ink_line if inked else lambda ad, x0, y0, x1, y1, c, al, width=width: ad.line(x0, y0, x1, y1, c[0], c[1], c[2], al, width=width)
     for i in range(n):
-        _ink_line(adapter, pts[i][0], pts[i][1], pts[(i + 1) % n][0], pts[(i + 1) % n][1], rgb, a, width)
+        fn(adapter, pts[i][0], pts[i][1], pts[(i + 1) % n][0], pts[(i + 1) % n][1], rgb, a, width=width)
+
+
+def _draw_gear_ring(
+    adapter,
+    cx: float,
+    cy: float,
+    r_root: float,
+    r_tip: float,
+    teeth: int,
+    rot: float,
+    rgb: tuple[int, int, int],
+    a: int,
+    width: float = 1.0,
+) -> None:
+    """Draw a stepped interlocking watch gear ring without heavy fill."""
+    if a < 8 or r_tip <= 1.0 or teeth < 4:
+        return
+    pts: list[tuple[float, float]] = []
+    step = math.pi * 2.0 / teeth
+    for k in range(teeth):
+        a0 = rot + k * step
+        for frac, rad in ((0.0, r_root), (0.22, r_tip), (0.52, r_tip), (0.74, r_root)):
+            ang = a0 + frac * step
+            pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
+    _draw_poly_ring(adapter, pts, rgb, a, width=width, inked=False)
+
+
+def _draw_sweep_wake(
+    adapter,
+    cx: float,
+    cy: float,
+    r_inner: float,
+    r_outer: float,
+    lead_ang: float,
+    trail_sign: float,
+    rgb_lead: tuple[int, int, int],
+    rgb_tail: tuple[int, int, int],
+    a: int,
+    steps: int = 7,
+    span_rad: float = 1.15,
+) -> None:
+    """Draw a curved luminous comet-fan wake trailing behind a sweeping clock hand."""
+    if a < 10 or steps < 2:
+        return
+    prev_edge: tuple[float, float] | None = None
+    for s in range(steps + 1):
+        u = s / steps
+        ang = lead_ang + trail_sign * (u * span_rad)
+        fade = (1.0 - u) ** 1.65
+        al = int(a * 0.56 * fade)
+        col = _mix(rgb_lead, rgb_tail, u)
+        ex = cx + math.cos(ang) * r_outer
+        ey = cy + math.sin(ang) * r_outer
+        if al >= 6:
+            ix = cx + math.cos(ang) * r_inner
+            iy = cy + math.sin(ang) * r_inner
+            adapter.line(ix, iy, ex, ey, col[0], col[1], col[2], int(al * 0.72), width=1.0)
+            if prev_edge is not None:
+                adapter.line(prev_edge[0], prev_edge[1], ex, ey, col[0], col[1], col[2], min(255, int(al * 1.25)), width=1.35 - 0.5 * u)
+        prev_edge = (ex, ey)
+
+
+def _draw_chrono_clock_click(
+    adapter,
+    rx: float,
+    ry: float,
+    t: float,
+    r_rad_base: float,
+    a: int,
+    is_right: bool,
+    primary_rgb: tuple[int, int, int],
+    core_rgb: tuple[int, int, int],
+    ice_rgb: tuple[int, int, int],
+) -> None:
+    """Render Chronoweave Left/Right open-work horological click signatures."""
+    amber = (242, 168, 24)
+    gold_hi = (255, 224, 96)
+    champagne = (255, 248, 214)
+    cyan_v = (28, 186, 250)
+    violet_v = (146, 86, 255)
+
+    if is_right:
+        # RIGHT-CLICK: Upright Celestial Chronograph & Counter-Rotating Astrolabe + Crystal Hourglass
+        snap = math.sin(min(1.0, t / 0.22) * math.pi * 0.5)
+        rad = max(24.0, r_rad_base * 1.02) * (0.85 + 0.23 * snap - 0.14 * (t ** 1.4))
+        rot_g1 = t * 1.25
+        rot_g2 = -t * 1.85
+
+        # Subtle outer temporal halo + upright chronograph outer bezel + top bow + 2 angled side pushers
+        adapter.circle(rx, ry, rad * (1.14 + 0.08 * t), violet_v[0], violet_v[1], violet_v[2], int(a * 0.34), fill=False, width=1.1)
+        _ink_circle(adapter, rx, ry, rad, cyan_v, a, width=1.65)
+        _ink_line(adapter, rx, ry - rad, rx, ry - rad - 2.8, cyan_v, a, width=1.35)
+        _ink_circle(adapter, rx, ry - rad - 5.0, 2.3, cyan_v, int(a * 0.92), width=1.15)
+        for p_ang in (-math.pi / 3.0, -2.0 * math.pi / 3.0):
+            px0, py0 = rx + math.cos(p_ang) * (rad * 0.96), ry + math.sin(p_ang) * (rad * 0.96)
+            px1, py1 = rx + math.cos(p_ang) * (rad + 4.4), ry + math.sin(p_ang) * (rad + 4.4)
+            _ink_line(adapter, px0, py0, px1, py1, amber, int(a * 0.94), width=1.9)
+
+        # 12 stationary engraved chronograph bezel ticks around outer rim
+        for k in range(12):
+            ta = k * (math.pi / 6.0)
+            is_c = (k % 3 == 0)
+            ri = rad * (0.82 if is_c else 0.87)
+            ro = rad * 0.96
+            adapter.line(
+                rx + math.cos(ta) * ri, ry + math.sin(ta) * ri,
+                rx + math.cos(ta) * ro, ry + math.sin(ta) * ro,
+                amber[0] if is_c else cyan_v[0],
+                amber[1] if is_c else cyan_v[1],
+                amber[2] if is_c else cyan_v[2],
+                int(a * (0.95 if is_c else 0.78)),
+                width=1.45 if is_c else 1.0,
+            )
+
+        # Inner counter-rotating octagon astrolabe gimbal + rotating violet degree ring
+        oct_pts = [(rx + math.cos(rot_g1 + k * math.pi * 0.25) * (rad * 0.78), ry + math.sin(rot_g1 + k * math.pi * 0.25) * (rad * 0.78)) for k in range(8)]
+        _draw_poly_ring(adapter, oct_pts, violet_v, int(a * 0.88), width=1.15, inked=False)
+        r_sub = rad * 0.62
+        adapter.circle(rx, ry, r_sub, cyan_v[0], cyan_v[1], cyan_v[2], int(a * 0.74), fill=False, width=1.0)
+        for k in range(8):
+            ta = rot_g2 + k * (math.pi * 0.25)
+            ri = r_sub * (0.80 if k % 2 == 0 else 0.88)
+            adapter.line(
+                rx + math.cos(ta) * ri, ry + math.sin(ta) * ri,
+                rx + math.cos(ta) * r_sub, ry + math.sin(ta) * r_sub,
+                violet_v[0], violet_v[1], violet_v[2], int(a * 0.88), width=1.1,
+            )
+
+        # Faceted brass-and-crystal wireframe hourglass + 3 falling gold sand grains
+        hg_h = rad * 0.40
+        hg_w = hg_h * 0.64
+        _ink_line(adapter, rx - hg_w, ry - hg_h, rx + hg_w, ry - hg_h, amber, a, width=1.45)
+        _ink_line(adapter, rx - hg_w, ry + hg_h, rx + hg_w, ry + hg_h, amber, a, width=1.45)
+        for sx_s in (-hg_w * 0.88, hg_w * 0.88):
+            adapter.line(rx + sx_s, ry - hg_h, rx + sx_s, ry + hg_h, amber[0], amber[1], amber[2], int(a * 0.68), width=1.0)
+        glass_col = (18, 138, 224)
+        _ink_line(adapter, rx - hg_w * 0.82, ry - hg_h, rx + hg_w * 0.82, ry + hg_h, glass_col, int(a * 0.94), width=1.2)
+        _ink_line(adapter, rx + hg_w * 0.82, ry - hg_h, rx - hg_w * 0.82, ry + hg_h, glass_col, int(a * 0.94), width=1.2)
+        for g_k in range(3):
+            ph = (t * 2.6 + g_k * 0.333) % 1.0
+            gy = ry - hg_h * 0.45 + ph * (hg_h * 1.25)
+            adapter.circle(rx, gy, 1.4, amber[0], amber[1], amber[2], a, fill=True)
+
+        # Supersonic clockwise split-second chronograph hands + luminous cyan/violet sweep wake
+        ease_cw = 1.0 - (1.0 - t) ** 1.9
+        ha_fast = -math.pi * 0.50 + ease_cw * (math.pi * 2.55)
+        ha_split = -math.pi * 0.50 + ease_cw * (math.pi * 0.85) + 2.1
+        _draw_sweep_wake(adapter, rx, ry, rad * 0.24, rad * 0.84, ha_fast, -1.0, cyan_v, violet_v, a, steps=6, span_rad=1.05)
+        _ink_line(adapter, rx, ry, rx + math.cos(ha_split) * (rad * 0.54), ry + math.sin(ha_split) * (rad * 0.54), amber, a, width=1.8)
+        _ink_line(
+            adapter,
+            rx - math.cos(ha_fast) * (rad * 0.22), ry - math.sin(ha_fast) * (rad * 0.22),
+            rx + math.cos(ha_fast) * (rad * 0.86), ry + math.sin(ha_fast) * (rad * 0.86),
+            core_rgb, a, width=1.45,
+        )
+        adapter.circle(rx, ry, 2.3, cyan_v[0], cyan_v[1], cyan_v[2], a, fill=True)
+        adapter.circle(rx, ry, 1.2, core_rgb[0], core_rgb[1], core_rgb[2], a, fill=True)
+        return
+
+    # LEFT-CLICK: Open-Work Rewind Tourbillon Chronometer (transparent luminous filigree — zero muddy blob!)
+    snap = math.sin(min(1.0, t / 0.25) * math.pi * 0.5)
+    rad = max(23.0, r_rad_base * 0.96) * (0.86 + 0.22 * snap - 0.22 * (t ** 1.35))
+
+    # 1. Soft temporal outer aura ripple + double open-work gold/crimson bezel rings
+    adapter.circle(rx, ry, rad * (1.14 + 0.10 * t), primary_rgb[0], primary_rgb[1], primary_rgb[2], int(a * 0.34), fill=False, width=1.1)
+    _ink_circle(adapter, rx, ry, rad, amber, a, width=1.65)
+    adapter.circle(rx, ry, rad * 0.77, primary_rgb[0], primary_rgb[1], primary_rgb[2], int(a * 0.70), fill=False, width=1.0)
+
+    # 2. Pocket-watch winding crown bow ring at 12 o'clock
+    _ink_line(adapter, rx, ry - rad, rx, ry - rad - 3.0, amber, a, width=1.4)
+    _ink_circle(adapter, rx, ry - rad - 5.4, 2.4, amber, a, width=1.2)
+
+    # 3. Delicate swinging pendulum arc below 6 o'clock (with motion afterimage bob)
+    sw_now = 0.54 * math.sin(t * math.pi * 2.5 - 0.4)
+    sw_prev = 0.54 * math.sin(max(0.0, t - 0.08) * math.pi * 2.5 - 0.4)
+    pend_len = rad * 0.36
+    bx0, by0 = rx + math.sin(sw_prev) * pend_len, ry + rad + math.cos(sw_prev) * pend_len
+    bx1, by1 = rx + math.sin(sw_now) * pend_len, ry + rad + math.cos(sw_now) * pend_len
+    adapter.circle(bx0, by0, 1.9, amber[0], amber[1], amber[2], int(a * 0.42), fill=True)
+    _ink_line(adapter, rx, ry + rad * 0.96, bx1, by1, amber, int(a * 0.88), width=1.1)
+    _ink_circle(adapter, bx1, by1, 2.5, gold_hi, a, width=1.2)
+    adapter.circle(bx1, by1, 1.4, core_rgb[0], core_rgb[1], core_rgb[2], a, fill=True)
+
+    # 4. 12 sculpted indices (crisp spear chevrons at cardinals + fine gold ticks)
+    for k in range(12):
+        ta = k * (math.pi / 6.0)
+        if k % 3 == 0:
+            tip_x, tip_y = rx + math.cos(ta) * (rad * 0.64), ry + math.sin(ta) * (rad * 0.64)
+            for d_ang in (-0.065, 0.065):
+                _ink_line(
+                    adapter,
+                    rx + math.cos(ta + d_ang) * (rad * 0.93), ry + math.sin(ta + d_ang) * (rad * 0.93),
+                    tip_x, tip_y, gold_hi, int(a * 0.96), width=1.1,
+                )
+            adapter.circle(rx + math.cos(ta) * (rad * 0.94), ry + math.sin(ta) * (rad * 0.94), 1.4, primary_rgb[0], primary_rgb[1], primary_rgb[2], a, fill=True)
+        else:
+            adapter.line(
+                rx + math.cos(ta) * (rad * 0.81), ry + math.sin(ta) * (rad * 0.81),
+                rx + math.cos(ta) * (rad * 0.93), ry + math.sin(ta) * (rad * 0.93),
+                amber[0], amber[1], amber[2], int(a * 0.84), width=1.05,
+            )
+
+    # 5. Exposed rotating 8-tooth serrated tourbillon escapement gear + 3-spoke skeleton Y-bridges
+    _draw_gear_ring(adapter, rx, ry, rad * 0.28, rad * 0.40, 8, -t * 4.2, amber, int(a * 0.85), width=1.0)
+    for k in range(3):
+        ba = t * 1.15 + k * (math.pi * 2.0 / 3.0)
+        adapter.line(rx, ry, rx + math.cos(ba) * (rad * 0.74), ry + math.sin(ba) * (rad * 0.74), amber[0], amber[1], amber[2], int(a * 0.42), width=0.9)
+
+    # 6. Counter-clockwise rewinding sweep hand + curved luminous gold/crimson comet wake
+    ease_ccw = 1.0 - (1.0 - t) ** 2.1
+    ha_sec = -math.pi * 0.50 - ease_ccw * (math.pi * 2.35)
+    ha_hr = -math.pi * 0.82 + t * 0.35
+    _draw_sweep_wake(adapter, rx, ry, rad * 0.22, rad * 0.82, ha_sec, +1.0, gold_hi, primary_rgb, a, steps=7, span_rad=1.18)
+    _ink_line(adapter, rx, ry, rx + math.cos(ha_hr) * (rad * 0.49), ry + math.sin(ha_hr) * (rad * 0.49), amber, a, width=2.0)
+    _ink_line(
+        adapter,
+        rx - math.cos(ha_sec) * (rad * 0.23), ry - math.sin(ha_sec) * (rad * 0.23),
+        rx + math.cos(ha_sec) * (rad * 0.84), ry + math.sin(ha_sec) * (rad * 0.84),
+        champagne, a, width=1.45,
+    )
+    adapter.circle(rx, ry, 2.3, primary_rgb[0], primary_rgb[1], primary_rgb[2], a, fill=True)
+    adapter.circle(rx, ry, 1.2, core_rgb[0], core_rgb[1], core_rgb[2], a, fill=True)
 
 
 def draw_addon_behavior_fx(
@@ -303,114 +526,32 @@ def draw_addon_behavior_fx(
         if age < 0.0 or age >= r_dur_eff:
             continue
         t = age / r_dur_eff
-        # Hold crisp brightness early so intricate clockwork reads clearly even in 0.32s clicks
-        fade = (1.0 - t) ** 1.05
         rx, ry = rx_w - ox, ry_w - oy
+        if addon_id == "chrono_pendulum":
+            fade = max(0.0, 1.0 - (t ** 1.85))
+            a = int(248 * opacity * fade)
+            if a >= 8:
+                _draw_chrono_clock_click(
+                    adapter,
+                    rx,
+                    ry,
+                    t,
+                    r_rad_base,
+                    a,
+                    is_right,
+                    primary_rgb,
+                    core_rgb,
+                    ice,
+                )
+            continue
+
+        # Hold crisp brightness early for other click behaviors
+        fade = (1.0 - t) ** 1.05
         a = int(242 * opacity * fade)
         if a < 8:
             continue
 
-        if addon_id == "chrono_pendulum":
-            rad = max(23.0, r_rad_base * 0.88) * (1.0 - 0.14 * t)
-            if is_right:
-                # RIGHT CLICK: Octagonal Chronograph Stopwatch — top crown + chronograph pushers, hourglass escapement & dual fast-forward hands!
-                violet = (176, 132, 255)
-                r_case = rad * 1.08
-                oct_pts = [
-                    (rx + math.cos(math.pi / 8.0 + k * math.pi * 0.25) * r_case, ry + math.sin(math.pi / 8.0 + k * math.pi * 0.25) * r_case)
-                    for k in range(8)
-                ]
-                # Dark sapphire octagonal watch dial backplate so internal details read cleanly over any ripple/background
-                if hasattr(adapter, "poly"):
-                    adapter.poly(oct_pts, 8, 12, 22, min(230, int(a * 0.84)))
-                else:
-                    adapter.circle(rx, ry, r_case * 0.92, 8, 12, 22, min(230, int(a * 0.84)), fill=True)
-
-                # Chronograph top winding crown + 2 angular pushers (2 & 10 o'clock -> unmistakable stopwatch silhouette!)
-                _ink_line(adapter, rx - 3.0, ry - r_case - 3.5, rx + 3.0, ry - r_case - 3.5, dilate_rgb, a, width=2.4)
-                _ink_line(adapter, rx, ry - r_case, rx, ry - r_case - 3.5, core_rgb, a, width=1.6)
-                for p_ang in (-math.pi / 3.0, -2.0 * math.pi / 3.0):
-                    px0, py0 = rx + math.cos(p_ang) * (r_case * 0.96), ry + math.sin(p_ang) * (r_case * 0.96)
-                    px1, py1 = rx + math.cos(p_ang) * (r_case + 4.5), ry + math.sin(p_ang) * (r_case + 4.5)
-                    _ink_line(adapter, px0, py0, px1, py1, gold, a, width=2.2)
-
-                _draw_poly_ring(adapter, oct_pts, dilate_rgb, a, width=1.8)
-                _ink_circle(adapter, rx, ry, r_case * 0.78, violet, int(a * 0.85), width=1.1)
-
-                # 12 engraved bezel ticks inside chronograph
-                for k in range(12):
-                    ta = k * (math.pi / 6.0)
-                    is_c = (k % 3 == 0)
-                    r_in = r_case * (0.64 if is_c else 0.73)
-                    r_out = r_case * 0.86
-                    _ink_line(adapter, rx + math.cos(ta) * r_in, ry + math.sin(ta) * r_in, rx + math.cos(ta) * r_out, ry + math.sin(ta) * r_out, core_rgb if is_c else dilate_rgb, int(a * (0.95 if is_c else 0.72)), width=1.5 if is_c else 1.0)
-
-                # Central hourglass core + opposing rotating chronograph sub-hands (FORWARD fast!)
-                hg_h = r_case * 0.34
-                hg_w = hg_h * 0.68
-                cone_top = [(rx - hg_w, ry - hg_h), (rx + hg_w, ry - hg_h), (rx, ry)]
-                cone_bot = [(rx - hg_w, ry + hg_h), (rx + hg_w, ry + hg_h), (rx, ry)]
-                if hasattr(adapter, "poly"):
-                    adapter.poly(cone_top, violet[0], violet[1], violet[2], int(a * 0.55))
-                    adapter.poly(cone_bot, gold[0], gold[1], gold[2], int(a * 0.65))
-                _draw_poly_ring(adapter, cone_top, dilate_rgb, int(a * 0.90), width=1.1)
-                _draw_poly_ring(adapter, cone_bot, gold, int(a * 0.95), width=1.1)
-
-                ha_fast = -math.pi * 0.5 + t * (math.pi * 1.9)
-                ha_split = -math.pi * 0.5 + t * (math.pi * 0.7) + 1.8
-                _ink_line(adapter, rx - math.cos(ha_fast) * (r_case * 0.22), ry - math.sin(ha_fast) * (r_case * 0.22), rx + math.cos(ha_fast) * (r_case * 0.78), ry + math.sin(ha_fast) * (r_case * 0.78), gold, a, width=1.5)
-                _ink_line(adapter, rx, ry, rx + math.cos(ha_split) * (r_case * 0.52), ry + math.sin(ha_split) * (r_case * 0.52), core_rgb, a, width=2.0)
-                adapter.circle(rx, ry, 2.4, core_rgb[0], core_rgb[1], core_rgb[2], a, fill=True)
-            else:
-                # LEFT CLICK: Full-open Luxury Pocket-Watch Chronometer — sapphire dial plate, crown + pendulum bob, 12 ticks, exposed 6-tooth cog & smooth rewinding twin hands!
-                # 1. Sapphire dark watch dial fill so the clock NEVER blurs into background clicks/text
-                adapter.circle(rx, ry, rad * 0.96, 8, 12, 22, min(230, int(a * 0.84)), fill=True)
-
-                # 2. Top winding crown stem at 12 o'clock + hanging pendulum bob below 6 o'clock (unmistakable clock silhouette!)
-                _ink_line(adapter, rx, ry - rad, rx, ry - rad - 4.0, gold, a, width=1.8)
-                _ink_line(adapter, rx - 3.2, ry - rad - 4.0, rx + 3.2, ry - rad - 4.0, gold, a, width=2.6)
-                sw = 0.42 * math.sin(t * math.pi * 2.0)
-                bob_x = rx + math.sin(sw) * (rad * 0.46)
-                bob_y = ry + rad + math.cos(sw) * (rad * 0.46)
-                _ink_line(adapter, rx, ry + rad * 0.95, bob_x, bob_y, gold, int(a * 0.88), width=1.2)
-                _ink_circle(adapter, bob_x, bob_y, 3.2, gold, a, width=1.4)
-                adapter.circle(bob_x, bob_y, 2.0, core_rgb[0], core_rgb[1], core_rgb[2], a, fill=True)
-
-                # 3. Outer bezel & inner chapter ring
-                _ink_circle(adapter, rx, ry, rad, gold, a, width=1.8)
-                _ink_circle(adapter, rx, ry, rad * 0.72, primary_rgb, int(a * 0.78), width=1.1)
-
-                # 4. 12 engraved radial hour ticks (12/3/6/9 bolder & brighter)
-                for k in range(12):
-                    ta = k * (math.pi / 6.0)
-                    is_card = (k % 3 == 0)
-                    r_in = rad * (0.64 if is_card else 0.76)
-                    r_out = rad * 0.94
-                    _ink_line(
-                        adapter,
-                        rx + math.cos(ta) * r_in,
-                        ry + math.sin(ta) * r_in,
-                        rx + math.cos(ta) * r_out,
-                        ry + math.sin(ta) * r_out,
-                        core_rgb if is_card else gold,
-                        int(a * (0.98 if is_card else 0.78)),
-                        width=1.7 if is_card else 1.0,
-                    )
-
-                # 5. Internal 6-point rotating tourbillon gear hub
-                r_gear = rad * 0.36
-                rot_g = t * 1.6
-                gear_pts = [(rx + math.cos(rot_g + k * math.pi / 3.0) * r_gear, ry + math.sin(rot_g + k * math.pi / 3.0) * r_gear) for k in range(6)]
-                _draw_poly_ring(adapter, gear_pts, gold, int(a * 0.72), width=1.1)
-
-                # 6. Counter-clockwise rewinding second hand (with counterweight tail!) + tapered hour hand + ruby center arbor
-                ha_hr = -math.pi * 0.78 + t * 0.45
-                ha_sec = -math.pi * 0.50 - t * (math.pi * 1.35)
-                _ink_line(adapter, rx, ry, rx + math.cos(ha_hr) * (rad * 0.48), ry + math.sin(ha_hr) * (rad * 0.48), gold, a, width=2.2)
-                _ink_line(adapter, rx - math.cos(ha_sec) * (rad * 0.22), ry - math.sin(ha_sec) * (rad * 0.22), rx + math.cos(ha_sec) * (rad * 0.78), ry + math.sin(ha_sec) * (rad * 0.78), core_rgb, a, width=1.4)
-                adapter.circle(rx, ry, 2.5, core_rgb[0], core_rgb[1], core_rgb[2], a, fill=True)
-
-        elif addon_id == "lightning_tesla":
+        if addon_id == "lightning_tesla":
             # 4 snapping electrostatic arcs bursting off click impact!
             for k in range(4):
                 ang = _hash_f(k, born) * math.pi * 2.0
