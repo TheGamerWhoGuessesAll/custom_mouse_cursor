@@ -1,5 +1,6 @@
 import colorsys
 import math
+from tesseract_4d_math import draw_wireframe_tesseract
 
 RIPPLE_CATALOG: list[tuple[str, str]] = [
     ("subtle", "Subtle Ring"),
@@ -630,4 +631,43 @@ def draw_ripple(
                     adapter.poly([(sx, sy - sr), (sx + sr * 0.7, sy), (sx, sy + sr), (sx - sr * 0.7, sy)], 4, 8, 22, int(a_l * 0.82))
                     adapter.poly([(sx, sy - sr * 0.78), (sx + sr * 0.52, sy), (sx, sy + sr * 0.78), (sx - sr * 0.52, sy)], sc[0], sc[1], sc[2], a_l)
                     adapter.poly([(sx, sy - sr * 0.42), (sx + sr * 0.28, sy), (sx, sy + sr * 0.42), (sx - sr * 0.28, sy)], 255, 255, 255, a_l)
+        return
+
+    # 27. TESSERACT HYPER-COLLAPSE (4D Tesseract Exclusive: L-Click = Schlegel 4D Pulse, R-Click = Hyper-Rift Expansion)
+    if style == "tesseract_collapse":
+        is_rift = (cr > 90 and cb > 180 and cg < 190)
+        if is_rift:
+            # RIGHT-CLICK: Expanding Double-Speed Isoclinic 4D Tesseract Rift + Corner Hyper-Rays
+            sc_4d = 4.5 + (max_rad * 0.58) * ease
+            a_r = int(245 * ((1.0 - t) ** 1.15) * opacity)
+            rxw = t * 2.1 + _hash(1, seed_val) * 1.4
+            ryz = -t * 1.65 + 0.55
+            verts = draw_wireframe_tesseract(
+                adapter, lx, ly, sc_4d, rxw, ryz, 0.52,
+                (0, 232, 255), (132, 78, 255), a_r, edge_width=1.45, ink_alpha=int(a_r * 0.72),
+            )
+            # Highlight the 4 outermost vertices + subtle dimensional rays shooting radially outward
+            for vx, vy, dm, _ in sorted(verts, key=lambda v: v[2])[-6:]:
+                u = max(0.0, min(1.0, (dm + 1.4) / 2.8))
+                dx, dy = vx - lx, vy - ly
+                L = math.hypot(dx, dy) + 1e-6
+                ray = max_rad * (0.28 + 0.42 * (1.0 - t)) * (0.5 + 0.5 * u)
+                adapter.line(vx, vy, vx + dx / L * ray, vy + dy / L * ray, 0, 229, 255, int(a_r * 0.80), 1.15)
+                adapter.circle(vx, vy, 1.8, 238, 252, 255, a_r, True)
+            if t < 0.35:
+                ca = int(230 * (1.0 - t / 0.35) * opacity)
+                adapter.circle(lx, ly, 3.2 * (1.0 - t), 240, 252, 255, ca, True)
+        else:
+            # LEFT-CLICK: Crisp Rotating 4D Schlegel Tesseract Focus Pulse
+            sc_l = 3.5 + (max_rad * 0.40) * (0.45 + 0.65 * math.sin(min(1.0, t * 1.15) * math.pi * 0.5) - 0.25 * (t ** 1.6))
+            a_l = int(240 * ((1.0 - t) ** 1.30) * opacity)
+            rxw = t * 1.75 + _hash(2, seed_val) * 0.9
+            ryz = t * 1.25 + 0.42
+            verts = draw_wireframe_tesseract(
+                adapter, lx, ly, sc_l, rxw, ryz, 0.48,
+                (0, 232, 255), (123, 77, 255), a_l, edge_width=1.25, ink_alpha=int(a_l * 0.68),
+            )
+            for vx, vy, dm, _ in verts:
+                if dm > 0.25:
+                    adapter.circle(vx, vy, 1.45, 238, 252, 255, int(a_l * 0.9), True)
         return

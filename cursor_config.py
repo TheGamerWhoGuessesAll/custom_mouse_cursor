@@ -65,6 +65,7 @@ VALID_BORDER_STYLES = (
     "drip",
     "double_rail",
     "prism_wave",
+    "hypercube_4d",
 )
 VALID_TRAIL_STYLES = (
     "laser",
@@ -92,6 +93,7 @@ VALID_TRAIL_STYLES = (
     "confetti",
     "dismantle_slash",
     "prism_beam",
+    "hypercube_trail",
     "none",
 )
 VALID_RIPPLE_STYLES = (
@@ -121,6 +123,7 @@ VALID_RIPPLE_STYLES = (
     "radar_sweep",
     "cleave_impact",
     "prism_shatter",
+    "tesseract_collapse",
     "none",
 )
 
@@ -188,6 +191,23 @@ PRESETS: dict[str, dict[str, Any]] = {
         "default_trail_style": "dismantle_slash",
         "default_ripple_style": "cleave_impact",
         "signature": "Borderless Sukuna Dismantle Slash Barrage",
+    },
+    "tesseract_4d": {
+        "label": "4D Tesseract",
+        "primary_color": "#7b4dff",
+        "secondary_color": "#00e5ff",
+        "border_color": "#00e5ff",
+        "border_color_2": "#7b4dff",
+        "border_style": "hypercube_4d",
+        "inside_colors": ["#00e5ff", "#7b4dff", "#00ffa6", "#eefcff"],
+        "core_color": "#eefcff",
+        "body_color": "#030816",
+        "trail_color": "#00e5ff",
+        "ripple_color": "#00e5ff",
+        "ripple_right_color": "#7b4dff",
+        "default_trail_style": "hypercube_trail",
+        "default_ripple_style": "tesseract_collapse",
+        "signature": "True 4D Projected Hypercube Pointer (Vertex-Locked)",
     },
     "solar_gold": {
         "label": "Solar Gold",
@@ -693,17 +713,21 @@ def sanitize_config(raw: dict[str, Any] | None) -> dict[str, Any]:
         cfg["addons"] = clean_ad
     if raw.get("trail_style") in VALID_TRAIL_STYLES:
         cfg["trail_style"] = raw["trail_style"]
-    # dismantle_slash is strictly exclusive to Crimson Katana; prism_beam strictly to Cyber Prism
+    # dismantle_slash is strictly exclusive to Crimson Katana; prism_beam to Cyber Prism; hypercube_trail to 4D Tesseract
     if cfg["trail_style"] == "dismantle_slash" and cfg["preset"] != "crimson_katana":
         cfg["trail_style"] = "laser"
     if cfg["trail_style"] == "prism_beam" and cfg["preset"] != "cyber_prism":
         cfg["trail_style"] = "laser"
+    if cfg["trail_style"] == "hypercube_trail" and cfg["preset"] != "tesseract_4d":
+        cfg["trail_style"] = "laser"
     if raw.get("ripple_style") in VALID_RIPPLE_STYLES:
         cfg["ripple_style"] = raw["ripple_style"]
-    # cleave_impact is strictly exclusive to Crimson Katana; prism_shatter strictly to Cyber Prism
+    # cleave_impact strictly to Crimson Katana; prism_shatter to Cyber Prism; tesseract_collapse to 4D Tesseract
     if cfg["ripple_style"] == "cleave_impact" and cfg["preset"] != "crimson_katana":
         cfg["ripple_style"] = "subtle"
     if cfg["ripple_style"] == "prism_shatter" and cfg["preset"] != "cyber_prism":
+        cfg["ripple_style"] = "subtle"
+    if cfg["ripple_style"] == "tesseract_collapse" and cfg["preset"] != "tesseract_4d":
         cfg["ripple_style"] = "subtle"
 
     cfg["trail_length"] = round(_clean_float(raw.get("trail_length"), 0.08, 0.55, cfg["trail_length"]), 2)

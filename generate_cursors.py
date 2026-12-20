@@ -6,8 +6,14 @@ import random
 import struct
 import sys
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from cursor_config import load_config, hex_to_rgb_tuple
+from tesseract_4d_math import (
+    EDGES_4D,
+    FACES_4D,
+    project_tesseract_free_fast,
+    project_tesseract_locked,
+)
 from theme_effects import (
     apply_synergy_pattern,
     render_synergy_outside,
@@ -30,6 +36,8 @@ def hex_to_np(hex_str: str) -> np.ndarray:
 
 
 def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
+    if isinstance(cfg, dict) and cfg.get("border_style") == "hypercube_4d":
+        return (16, 16)
     return (4, 4)
 
 
@@ -1949,6 +1957,130 @@ def _get_static_geo(size: int, mode: str, effect_kind: str) -> dict:
     return geo
 
 
+def _np_to_rgb(c: np.ndarray) -> tuple[int, int, int]:
+    return (int(np.clip(c[0], 0.0, 1.0) * 255), int(np.clip(c[1], 0.0, 1.0) * 255), int(np.clip(c[2], 0.0, 1.0) * 255))
+
+
+def render_hypercube_4d_cursor(
+    size: int,
+    mode: str,
+    phase: float,
+    c_near_np: np.ndarray,
+    c_far_np: np.ndarray,
+    c_core_np: np.ndarray,
+    c_body_np: np.ndarray,
+) -> Image.Image:
+    """Render a supersampled 4D->3D->2D volumetric glass tesseract cursor (vertex-locked on pointer modes)."""
+    ss = max(128, size * 2)
+    sf = ss / 64.0
+    c_near = _np_to_rgb(c_near_np)
+    c_far = _np_to_rgb(c_far_np)
+    c_core = _np_to_rgb(c_core_np)
+    c_body = _np_to_rgb(c_body_np)
+
+    is_busy = (mode == "busy")
+    if is_busy:
+        t_q = (phase % 1.0) * (math.pi * 0.5)
+        raw_v = project_tesseract_free_fast(ss * 0.5, ss * 0.5, ss * 0.142, t_q, t_q, rot_xz=0.56, rot_xy=0.14)
+        pts = np.array([(v[0], v[1]) for v in raw_v], dtype=np.float64)
+        depth = np.array([v[2] for v in raw_v], dtype=np.float64)
+        w = np.array([v[3] for v in raw_v], dtype=np.float64)
+        tip_idx = -1
+    else:
+        p_off = 0.08 if mode == "hand" else 0.0
+        pts, z3, w = project_tesseract_locked((phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.115)
+        depth = 0.58 * w + 0.42 * z3
+        tip_idx = 0
+
+    img = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+
+    # 1. Back-to-front translucent optical glass cell faces (24 square 4D faces with Fresnel rim lighting)
+    faces_sorted = sorted(FACES_4D, key=lambda f: sum(depth[i] for i in f) * 0.25)
+    for f in faces_sorted:
+        dm = sum(depth[i] for i in f) * 0.25
+        u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
+        p0, p1, p2 = pts[f[0]], pts[f[1]], pts[f[2]]
+        area2d = abs((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]))
+        fresnel = max(0.0, min(1.0, 1.0 - area2d / (ss * ss * 0.075)))
+        r = int(c_far[0] * 0.52 * (1.0 - u) + c_near[0] * 0.72 * u + c_core[0] * 0.28 * fresnel * u + c_body[0] * 0.25)
+        g = int(c_far[1] * 0.45 * (1.0 - u) + c_near[1] * 0.80 * u + c_core[1] * 0.24 * fresnel * u + c_body[1] * 0.25)
+        b = int(c_far[2] * 0.65 * (1.0 - u) + c_near[2] * 0.96 * u + c_core[2] * 0.18 * fresnel * u + c_body[2] * 0.25)
+        alpha = int(20 + 28 * u + 30 * fresnel)
+        ov = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+        ImageDraw.Draw(ov).polygon([(float(pts[i, 0]), float(pts[i, 1])) for i in f], fill=(min(255, r), min(255, g), min(255, b), min(130, alpha)))
+        img.alpha_composite(ov)
+
+    # 2. Inner 4D volumetric radial bloom inside centroid
+    cx, cy = float(np.mean(pts[:, 0])), float(np.mean(pts[:, 1]))
+    glow = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gr = ss * 0.135
+    gd.ellipse([cx - gr, cy - gr, cx + gr, cy + gr], fill=(c_far[0], c_far[1], c_far[2], 68))
+    gd.ellipse([cx - gr * 0.52, cy - gr * 0.52, cx + gr * 0.52, cy + gr * 0.52], fill=(c_near[0], c_near[1], c_near[2], 60))
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=max(1.0, ss * 0.042)))
+    img.alpha_composite(glow)
+
+    # 3. Depth-sorted hypercube struts: 1 continuous dark edge rim + 5 seamless color/width gradient segments!
+    edges_sorted = sorted(EDGES_4D, key=lambda e: 0.5 * (depth[e[0]] + depth[e[1]]))
+    n_sub = 5
+    for i, j in edges_sorted:
+        p0, p1 = pts[i], pts[j]
+        d0, d1 = depth[i], depth[j]
+        w0, w1 = w[i], w[j]
+        dm_edge = 0.5 * (d0 + d1)
+        u_edge = max(0.0, min(1.0, (dm_edge + 1.45) / 2.9))
+        ew_base = max(1, int(round((1.05 + 1.35 * u_edge) * sf)))
+
+        ov = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+        od = ImageDraw.Draw(ov)
+        od.line(
+            [(float(p0[0]), float(p0[1])), (float(p1[0]), float(p1[1]))],
+            fill=(4, 9, 24, int(115 + 115 * u_edge)),
+            width=ew_base + max(1, int(round(1.25 * sf))),
+        )
+        for s in range(n_sub):
+            t0 = s / n_sub
+            t1 = (s + 1) / n_sub
+            tm = 0.5 * (t0 + t1)
+            dm = d0 * (1.0 - tm) + d1 * tm
+            wm = w0 * (1.0 - tm) + w1 * tm
+            u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
+            wu = max(0.0, min(1.0, (wm + 1.2) / 2.4))
+            qa = (float(p0[0] * (1.0 - t0) + p1[0] * t0), float(p0[1] * (1.0 - t0) + p1[1] * t0))
+            qb = (float(p0[0] * (1.0 - t1) + p1[0] * t1), float(p0[1] * (1.0 - t1) + p1[1] * t1))
+            ew = max(1, int(round((1.0 + 1.4 * u) * sf)))
+            sp_h = max(0.0, u - 0.58) * 1.85
+            cr = int(c_far[0] * (1.0 - wu) + c_near[0] * wu + c_core[0] * sp_h * 0.55)
+            cg = int(c_far[1] * (1.0 - wu) + c_near[1] * wu + c_core[1] * sp_h * 0.55)
+            cb = int(c_far[2] * (1.0 - wu) + c_near[2] * wu + c_core[2] * sp_h * 0.55)
+            od.line([qa, qb], fill=(min(255, cr), min(255, cg), min(255, cb), int(155 + 100 * u)), width=ew)
+        img.alpha_composite(ov)
+
+    # 4. Crisp 16-vertex node spheres + precision star point at pointer tip V0
+    ov_v = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    vd = ImageDraw.Draw(ov_v)
+    for k in range(16):
+        u = max(0.0, min(1.0, (depth[k] + 1.45) / 2.9))
+        vx, vy = float(pts[k, 0]), float(pts[k, 1])
+        if k == tip_idx:
+            vr_tip = 2.4 * sf
+            vd.ellipse([vx - vr_tip * 1.45, vy - vr_tip * 1.45, vx + vr_tip * 1.45, vy + vr_tip * 1.45], fill=(4, 12, 32, 248))
+            vd.ellipse([vx - vr_tip, vy - vr_tip, vx + vr_tip, vy + vr_tip], fill=(c_near[0], c_near[1], c_near[2], 255))
+            vd.ellipse([vx - vr_tip * 0.52, vy - vr_tip * 0.52, vx + vr_tip * 0.52, vy + vr_tip * 0.52], fill=(255, 255, 255, 255))
+        else:
+            vr = (0.85 + 0.92 * u) * sf
+            vr_c = (
+                min(255, int(c_far[0] * (1.0 - u) + c_core[0] * u)),
+                min(255, int(c_far[1] * (1.0 - u) + c_core[1] * u)),
+                min(255, int(c_far[2] * (1.0 - u) + c_core[2] * u)),
+                int(135 + 115 * u),
+            )
+            vd.ellipse([vx - vr, vy - vr, vx + vr, vy + vr], fill=vr_c)
+    img.alpha_composite(ov_v)
+
+    return img if ss == size else img.resize((size, size), Image.Resampling.LANCZOS)
+
+
 def render_violent_prism_frame(
     size: int,
     frame_idx: int,
@@ -2020,6 +2152,8 @@ def render_violent_prism_frame(
 
     # BUSY
     if mode == "busy":
+        if border_style == "hypercube_4d":
+            return render_hypercube_4d_cursor(size, "busy", phase, c_border_neon, c_outline, c_core, c_body)
         cx, cy = 0.50, 0.50
         dx, dy = x - cx, y - cy
         r = np.sqrt(dx * dx + dy * dy) + 1e-8
@@ -2117,65 +2251,71 @@ def render_violent_prism_frame(
             vis_phase, tau, border_fade, c_outline, c_pattern, c_core, geo, obsidian, addon_state, addon_helpers,
         )
 
-    # 1-3. Interior Pattern (2-4 color multi-tone or classic) + Pattern Synergy + Styled Perimeter Border
-    body_alpha = 1.0 - smoothstep(-0.003, 0.004, sd_eff)
-    wire, facet = compute_interior_pattern(x_pat, y_pat, core_cx, core_cy, eff_f, eff_theta, pattern, sd_eff, verts=verts)
-    _pat_syn, wire, facet, syn_core_boost = apply_synergy_pattern(
-        preset_id, pattern, x_pat, y_pat, core_cx, core_cy, eff_f, eff_theta, wire, facet
-    )
-    rim_sep = smoothstep(0.006, 0.022, -sd_eff)
-    irid_grad = np.clip((x_pat * 0.65 + y_pat * 0.85 - 0.12) * 1.25, 0.0, 1.0)
-    ang_blade = np.arctan2(y_pat - core_cy, x_pat - core_cx) / tau
-    color_field = np.mod((x_pat * 0.95 + y_pat * 0.85) + 0.18 * np.sin(ang_blade * tau * 2.0 + eff_vis * tau), 1.0).astype(np.float32)
-    body_rgb = compose_interior_rgb(
-        c_body,
-        c_pattern,
-        c_core,
-        wire * rim_sep,
-        facet * rim_sep,
-        pattern,
-        c_accent=c_outline,
-        grad_map=irid_grad,
-        palette=inside_palette,
-        color_field=color_field,
-        phase=eff_vis,
-    )
-    if syn_core_boost is not None:
-        body_rgb = np.clip(body_rgb + c_core * (syn_core_boost * rim_sep)[..., None] * 0.65, 0.0, 1.0)
-    body_rgb, body_alpha = apply_addon_body_mod(body_rgb, body_alpha, addon_state, c_outline, c_pattern, c_core)
-    canvas = render_styled_border(
-        canvas,
-        x_pat,
-        y_pat,
-        sd_eff,
-        geo["perim_u"],
-        geo["d_tip"],
-        body_rgb,
-        body_alpha,
-        c_border_outer,
-        c_border_neon,
-        c_b1,
-        c_b2,
-        c_core,
-        c_outline,
-        irid_grad,
-        border_style,
-        phase if border_style == "dismantle" else eff_vis,
-        eff_theta,
-        frame_idx,
-        border_fade,
-        verts=verts,
-    )
+    # 4D TESSERACT REDEFINED POINTER SHAPE (arrow, hand, help) — skips flat triangle polygon!
+    if border_style == "hypercube_4d":
+        hc_im = render_hypercube_4d_cursor(size, mode, phase, c_border_neon, c_outline, c_core, c_body)
+        hc_arr = np.asarray(hc_im, dtype=np.float32) / 255.0
+        canvas = alpha_over(canvas, hc_arr[..., :3], hc_arr[..., 3])
+    else:
+        # 1-3. Interior Pattern (2-4 color multi-tone or classic) + Pattern Synergy + Styled Perimeter Border
+        body_alpha = 1.0 - smoothstep(-0.003, 0.004, sd_eff)
+        wire, facet = compute_interior_pattern(x_pat, y_pat, core_cx, core_cy, eff_f, eff_theta, pattern, sd_eff, verts=verts)
+        _pat_syn, wire, facet, syn_core_boost = apply_synergy_pattern(
+            preset_id, pattern, x_pat, y_pat, core_cx, core_cy, eff_f, eff_theta, wire, facet
+        )
+        rim_sep = smoothstep(0.006, 0.022, -sd_eff)
+        irid_grad = np.clip((x_pat * 0.65 + y_pat * 0.85 - 0.12) * 1.25, 0.0, 1.0)
+        ang_blade = np.arctan2(y_pat - core_cy, x_pat - core_cx) / tau
+        color_field = np.mod((x_pat * 0.95 + y_pat * 0.85) + 0.18 * np.sin(ang_blade * tau * 2.0 + eff_vis * tau), 1.0).astype(np.float32)
+        body_rgb = compose_interior_rgb(
+            c_body,
+            c_pattern,
+            c_core,
+            wire * rim_sep,
+            facet * rim_sep,
+            pattern,
+            c_accent=c_outline,
+            grad_map=irid_grad,
+            palette=inside_palette,
+            color_field=color_field,
+            phase=eff_vis,
+        )
+        if syn_core_boost is not None:
+            body_rgb = np.clip(body_rgb + c_core * (syn_core_boost * rim_sep)[..., None] * 0.65, 0.0, 1.0)
+        body_rgb, body_alpha = apply_addon_body_mod(body_rgb, body_alpha, addon_state, c_outline, c_pattern, c_core)
+        canvas = render_styled_border(
+            canvas,
+            x_pat,
+            y_pat,
+            sd_eff,
+            geo["perim_u"],
+            geo["d_tip"],
+            body_rgb,
+            body_alpha,
+            c_border_outer,
+            c_border_neon,
+            c_b1,
+            c_b2,
+            c_core,
+            c_outline,
+            irid_grad,
+            border_style,
+            phase if border_style == "dismantle" else eff_vis,
+            eff_theta,
+            frame_idx,
+            border_fade,
+            verts=verts,
+        )
 
-    # 4. Graceful Specular Shine Sweep (paused during Dismantle's WCS split & Cleave stillness/detonation!)
-    _t_dism = phase * 10.0
-    if not (border_style == "dismantle" and ((0.35 <= _t_dism <= 2.48) or (4.60 <= _t_dism <= 7.45))):
-        proj = (x_pat - 0.04) * 0.707 + (y_pat - 0.04) * 0.707
-        shine_pos = eff_vis * 1.85 - 0.45
-        shine_w = 0.11 if border_style == "dismantle" else 0.055
-        shine_amp = 0.16 if border_style == "dismantle" else 0.58
-        shine_band = np.exp(-(((proj - shine_pos) / shine_w) ** 2))
-        canvas = additive_glow(canvas, c_core * 0.75 + c_border_neon * 0.25, shine_band * (sd_eff < 0.008) * shine_amp)
+        # 4. Graceful Specular Shine Sweep (paused during Dismantle's WCS split & Cleave stillness/detonation!)
+        _t_dism = phase * 10.0
+        if not (border_style == "dismantle" and ((0.35 <= _t_dism <= 2.48) or (4.60 <= _t_dism <= 7.45))):
+            proj = (x_pat - 0.04) * 0.707 + (y_pat - 0.04) * 0.707
+            shine_pos = eff_vis * 1.85 - 0.45
+            shine_w = 0.11 if border_style == "dismantle" else 0.055
+            shine_amp = 0.16 if border_style == "dismantle" else 0.58
+            shine_band = np.exp(-(((proj - shine_pos) / shine_w) ** 2))
+            canvas = additive_glow(canvas, c_core * 0.75 + c_border_neon * 0.25, shine_band * (sd_eff < 0.008) * shine_amp)
 
     # 5. Exclusive Theme-Only Foreground Signature Effect (skipped for Cyber Prism & Celestial Nebula)
     canvas = render_theme_signature(
@@ -2379,7 +2519,7 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
                     phase_plan, seq_plan, rate_plan = _build_dismantle_ani_plan(mode)
                     n_frames = len(phase_plan)
                     jif_rate = 2  # 30 FPS lag-free
-                elif cfg.get("border_style") == "prism_refract":
+                elif cfg.get("border_style") in ("prism_refract", "hypercube_4d"):
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
                 elif any(a in ("chrono_pendulum", "frost_crystal", "shrine_torii", "orbital_satellites") for a in (cfg.get("addons") or [])):

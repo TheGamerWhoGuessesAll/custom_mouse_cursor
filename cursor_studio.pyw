@@ -108,6 +108,7 @@ BORDER_LABELS = {
     "drip": "Radioactive Symbiote Drips",
     "double_rail": "Outrun Chrome Twin Rails",
     "prism_wave": "3D Braided Aurora Ribbons",
+    "hypercube_4d": "4D Hypercube Projection",
 }
 
 
@@ -235,6 +236,19 @@ def make_border_icon_pil(style: str, c1_hex: str, c2_hex: str, size: int = 16) -
         d.line(pts1, fill=c1, width=4)
         d.line(pts2, fill=c2, width=4)
         d.ellipse([13, 13, 19, 19], fill=cw)
+
+    elif style == "hypercube_4d":
+        # 4D Tesseract miniature icon (nested Schlegel outer/inner squares + diagonal hyper-struts + glowing vertex)
+        o_pts = [(5, 5), (27, 5), (27, 27), (5, 27)]
+        i_pts = [(11, 11), (21, 11), (21, 21), (11, 21)]
+        for a_p, b_p in zip(o_pts, i_pts):
+            d.line([a_p, b_p], fill=cd, width=4)
+            d.line([a_p, b_p], fill=c2, width=2)
+        d.polygon(i_pts, outline=c2, width=2)
+        for k in range(4):
+            d.line([o_pts[k], o_pts[(k + 1) % 4]], fill=cd, width=4)
+            d.line([o_pts[k], o_pts[(k + 1) % 4]], fill=c1, width=2)
+        d.ellipse([2, 2, 8, 8], fill=cw)
 
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
@@ -1399,6 +1413,21 @@ class CursorStudioApp(tk.Tk):
                 highlightthickness=2 if active else 1,
                 highlightbackground=ACCENT if active else "#24557a",
             )
+        elif preset == "tesseract_4d":
+            active = cur_t == "hypercube_trail"
+            if not self.dismantle_trail_wrap.winfo_ismapped():
+                self.dismantle_trail_wrap.pack(fill="x", pady=(0, 8), after=self.seg_trail)
+            self.btn_dismantle_trail_exclusive.configure(
+                command=lambda: self._on_trail_style_change("hypercube_trail"),
+                text="4D Hypercube Wake — Spinning Wireframe Ghosts  [ACTIVE]"
+                if active
+                else "4D Hypercube Wake  (4D Tesseract Exclusive)",
+                bg="#161b3a" if active else "#111528",
+                fg="#ffffff" if active else "#93c5fd",
+                activebackground="#232b59",
+                highlightthickness=2 if active else 1,
+                highlightbackground="#7b4dff" if active else "#312e81",
+            )
         else:
             if self.dismantle_trail_wrap.winfo_ismapped():
                 self.dismantle_trail_wrap.pack_forget()
@@ -1436,6 +1465,21 @@ class CursorStudioApp(tk.Tk):
                 highlightthickness=2 if active else 1,
                 highlightbackground=ACCENT if active else "#24557a",
             )
+        elif preset == "tesseract_4d":
+            active = cur_r == "tesseract_collapse"
+            if not self.cleave_ripple_wrap.winfo_ismapped():
+                self.cleave_ripple_wrap.pack(fill="x", pady=(0, 8), after=self.seg_ripple)
+            self.btn_cleave_ripple_exclusive.configure(
+                command=lambda: self._on_ripple_style_change("tesseract_collapse"),
+                text="Hyper-Collapse (L-Click) & Dimensional Rift (R-Click)  [ACTIVE]"
+                if active
+                else "Tesseract Hyper-Collapse & Rift  (4D Tesseract Exclusive)",
+                bg="#161b3a" if active else "#111528",
+                fg="#ffffff" if active else "#93c5fd",
+                activebackground="#232b59",
+                highlightthickness=2 if active else 1,
+                highlightbackground="#7b4dff" if active else "#312e81",
+            )
         else:
             if self.cleave_ripple_wrap.winfo_ismapped():
                 self.cleave_ripple_wrap.pack_forget()
@@ -1471,7 +1515,7 @@ class CursorStudioApp(tk.Tk):
             phase_plan, seq_plan, _ = _build_dismantle_ani_plan("arrow")
             n_prev = len(phase_plan)
             self._preview_fps = 30.0
-        elif cfg_snap.get("border_style") == "prism_refract":
+        elif cfg_snap.get("border_style") in ("prism_refract", "hypercube_4d"):
             n_prev = 180
             self._preview_fps = 60.0
         else:
@@ -1569,11 +1613,11 @@ class CursorStudioApp(tk.Tk):
             self.cfg["outside_effect"] = "none"
         if p.get("default_trail_style"):
             self.cfg["trail_style"] = p["default_trail_style"]
-        elif self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam"):
+        elif self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam", "hypercube_trail"):
             self.cfg["trail_style"] = "laser"
         if p.get("default_ripple_style"):
             self.cfg["ripple_style"] = p["default_ripple_style"]
-        elif self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter"):
+        elif self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter", "tesseract_collapse"):
             self.cfg["ripple_style"] = "subtle"
         self._sync_ui_from_cfg()
         self._refresh_cursor_preview_cache()
@@ -1592,9 +1636,9 @@ class CursorStudioApp(tk.Tk):
                 self.cfg["preset"] = "custom"
                 if self.cfg.get("outside_effect") == "celestial_cosmos":
                     self.cfg["outside_effect"] = "none"
-                if self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam"):
+                if self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam", "hypercube_trail"):
                     self.cfg["trail_style"] = "laser"
-                if self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter"):
+                if self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter", "tesseract_collapse"):
                     self.cfg["ripple_style"] = "subtle"
             self._sync_ui_from_cfg()
             if is_cursor_part:
@@ -1693,6 +1737,8 @@ class CursorStudioApp(tk.Tk):
             return
         if val == "prism_beam" and self.cfg.get("preset") != "cyber_prism":
             return
+        if val == "hypercube_trail" and self.cfg.get("preset") != "tesseract_4d":
+            return
         self.cfg["trail_style"] = val
         self.seg_trail.set(val, notify=False, allow_none=True)
         self._refresh_dismantle_trail_exclusive_btn()
@@ -1706,6 +1752,8 @@ class CursorStudioApp(tk.Tk):
         if val == "cleave_impact" and self.cfg.get("preset") != "crimson_katana":
             return
         if val == "prism_shatter" and self.cfg.get("preset") != "cyber_prism":
+            return
+        if val == "tesseract_collapse" and self.cfg.get("preset") != "tesseract_4d":
             return
         self.cfg["ripple_style"] = val
         self.seg_ripple.set(val, notify=False, allow_none=True)
@@ -2032,7 +2080,7 @@ class CursorStudioApp(tk.Tk):
                     n_frames, dur_ms = 200, 50  # Full 10.0s loop @ 20 FPS (clean Discord file size!)
                 elif (
                     (preset == "celestial_nebula" and cfg_snap.get("outside_effect") == "celestial_cosmos")
-                    or bstyle == "prism_refract"
+                    or bstyle in ("prism_refract", "hypercube_4d")
                 ):
                     n_frames, dur_ms = 120, 33  # Full 4.0s loop @ 30 FPS
                 else:

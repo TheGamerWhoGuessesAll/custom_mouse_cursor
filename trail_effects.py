@@ -1,5 +1,6 @@
 import colorsys
 import math
+from tesseract_4d_math import draw_wireframe_tesseract
 
 TRAIL_CATALOG: list[tuple[str, str]] = [
     ("laser", "Laser Dotted"),
@@ -842,4 +843,58 @@ def draw_trail(
                 adapter.poly([(gx, gy - r_d * 1.35), (gx + r_d, gy), (gx, gy + r_d * 1.35), (gx - r_d, gy)], 4, 8, 22, int(ga * 0.85))
                 adapter.poly([(gx, gy - r_d * 1.10), (gx + r_d * 0.78, gy), (gx, gy + r_d * 1.10), (gx - r_d * 0.78, gy)], col_g[0], col_g[1], col_g[2], ga)
                 adapter.poly([(gx, gy - r_d * 0.55), (gx + r_d * 0.40, gy), (gx, gy + r_d * 0.55), (gx - r_d * 0.40, gy)], 255, 255, 255, ga)
+        return
+
+    # 26. 4D HYPERCUBE WAKE (4D Tesseract Exclusive: crisp dimensional rails + rotating 4D wireframe ghosts)
+    if style == "hypercube_trail":
+        sp = _smooth_spline(pts, sub=2)
+        ns = len(sp)
+        if ns < 2:
+            return
+        for i in range(ns - 1):
+            x0, y0, t0 = sp[i]
+            x1, y1, t1 = sp[i + 1]
+            if math.hypot(x1 - x0, y1 - y0) < 0.4:
+                continue
+            life = max(0.0, 1.0 - (now - 0.5 * (t0 + t1)) / max_age)
+            if life <= 0.04:
+                continue
+            u_prog = i / max(1, ns - 1)
+            taper = math.sin(max(0.02, min(0.98, u_prog)) * math.pi) ** 0.55
+            a = int(235 * (life ** 1.1) * taper * opacity)
+            if a < 8:
+                continue
+            _, _, nx0, ny0 = _segment_normal(sp, i)
+            _, _, nx1, ny1 = _segment_normal(sp, i + 1)
+            ax0, ay0, ax1, ay1 = x0 - ox, y0 - oy, x1 - ox, y1 - oy
+            sep = 2.6 * taper * life
+            adapter.line(ax0, ay0, ax1, ay1, 4, 9, 24, int(a * 0.52), 2.5)
+            adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, 0, 229, 255, int(a * 0.80), 1.1)
+            adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, 123, 77, 255, int(a * 0.78), 1.1)
+            adapter.line(ax0, ay0, ax1, ay1, 238, 252, 255, a, 1.1)
+
+        seen_slots: set[int] = set()
+        for i in range(1, n):
+            px0, py0, _ = pts[i - 1]
+            px, py, pt_t = pts[i]
+            if math.hypot(px - px0, py - py0) < 9.0:
+                continue
+            slot = int(pt_t / 0.095)
+            if slot in seen_slots:
+                continue
+            seen_slots.add(slot)
+            life = max(0.0, 1.0 - (now - pt_t) / max_age)
+            if life < 0.22:
+                continue
+            ga = int(215 * (life ** 1.15) * opacity)
+            if ga < 12:
+                continue
+            gx, gy = px - ox, py - oy
+            sc_4d = (4.2 + 2.4 * _hash(slot, 3.1)) * (0.55 + 0.45 * life)
+            rxw = now * 1.9 + slot * 0.55
+            ryz = now * 1.4 + _hash(slot, 7.2) * 3.14
+            draw_wireframe_tesseract(
+                adapter, gx, gy, sc_4d, rxw, ryz, 0.48,
+                (0, 229, 255), (123, 77, 255), ga, edge_width=1.0, ink_alpha=int(ga * 0.65),
+            )
         return
