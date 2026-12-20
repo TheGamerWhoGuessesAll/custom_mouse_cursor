@@ -8,6 +8,67 @@ so an idle desktop costs zero CPU.
 from __future__ import annotations
 
 import math
+import random
+
+CHRONO_ANOMALIES = ("rewind", "overdrive", "dilate")
+CHRONO_DURATIONS = {
+    "rewind": 2.8,
+    "overdrive": 3.2,
+    "dilate": 3.0,
+}
+
+
+class ChronoweaveScheduler:
+    """Manages 3 unpredictable time anomalies, each procing on an independent 20-30s timer."""
+
+    def __init__(self, now: float | None = None):
+        self.next_at: dict[str, float] = {}
+        self.active_mode: str = "normal"
+        self.active_start: float = 0.0
+        self.active_until: float = 0.0
+        if now is not None:
+            self.reset(now)
+
+    def reset(self, now: float):
+        self.active_mode = "normal"
+        self.active_start = 0.0
+        self.active_until = 0.0
+        self.next_at = {
+            m: now + random.uniform(20.0, 30.0)
+            for m in CHRONO_ANOMALIES
+        }
+
+    def update(self, now: float) -> tuple[str, bool, float]:
+        """Advance scheduler -> returns (mode, changed_this_tick, progress_0_to_1)."""
+        if not self.next_at:
+            self.reset(now)
+
+        changed = False
+        if self.active_mode != "normal":
+            if now >= self.active_until:
+                self.active_mode = "normal"
+                changed = True
+            else:
+                dur = max(0.1, self.active_until - self.active_start)
+                return self.active_mode, False, min(1.0, max(0.0, (now - self.active_start) / dur))
+
+        # Check earliest expired anomaly timer
+        due = [(t, m) for m, t in self.next_at.items() if now >= t]
+        if due:
+            due.sort(key=lambda pair: pair[0])
+            _, chosen = due[0]
+            dur = CHRONO_DURATIONS[chosen]
+            self.active_mode = chosen
+            self.active_start = now
+            self.active_until = now + dur
+            self.next_at[chosen] = self.active_until + random.uniform(20.0, 30.0)
+            # Stagger any other already-due anomaly cleanly past this proc
+            for other in CHRONO_ANOMALIES:
+                if other != chosen and self.next_at[other] <= self.active_until + 0.8:
+                    self.next_at[other] = self.active_until + random.uniform(1.0, 3.0)
+            return self.active_mode, True, 0.0
+
+        return "normal", changed, 0.0
 
 
 def _hash_f(idx: int, seed: float = 0.0) -> float:
@@ -36,14 +97,61 @@ def draw_addon_behavior_fx(
     secondary_rgb: tuple[int, int, int],
     core_rgb: tuple[int, int, int],
     opacity: float = 0.90,
+    chrono_mode: str = "normal",
+    chrono_progress: float = 0.0,
+    cursor_pos: tuple[float, float] | None = None,
+    chrono_history: list | None = None,
 ) -> None:
-    """Render reactive desktop motion/click behaviors tailored per add-on."""
+    """Render reactive desktop motion/click/anomaly behaviors tailored per add-on."""
     if not addon_id or addon_id == "none":
         return
 
     gold = (255, 212, 72)
+    dilate_rgb = (115, 200, 255)
     ice = _mix(core_rgb, (140, 225, 255), 0.55)
     ember = _mix(primary_rgb, (255, 130, 35), 0.55)
+
+    # 0. Active Chronoweave anomaly overlay (even if mouse is hovered steady!)
+    if addon_id == "chrono_pendulum" and chrono_mode != "normal" and cursor_pos is not None:
+        cx_w, cy_w = cursor_pos[0] - ox, cursor_pos[1] - oy
+        env = math.sin(math.pi * max(0.0, min(1.0, chrono_progress)))
+        if chrono_mode == "rewind":
+            a_r = int(200 * opacity * max(0.25, env))
+            rad = 18.0 + 6.0 * (1.0 - chrono_progress)
+            adapter.circle(cx_w, cy_w, rad, gold[0], gold[1], gold[2], a_r, fill=False, width=1.6)
+            ha = -now * 14.0
+            adapter.line(cx_w, cy_w, cx_w + math.cos(ha) * (rad - 2.0), cy_w + math.sin(ha) * (rad - 2.0), core_rgb[0], core_rgb[1], core_rgb[2], a_r, width=1.5)
+            # Replay recent cursor coordinates backwards!
+            hist = chrono_history if (chrono_history and len(chrono_history) >= 2) else pts
+            if len(hist) >= 2:
+                n_h = len(hist)
+                # Trace backward through history cleanly over chrono_progress
+                f_idx = (1.0 - chrono_progress) * (n_h - 1)
+                i0 = max(0, min(n_h - 2, int(f_idx)))
+                frac = f_idx - i0
+                gx = (hist[i0][0] * (1.0 - frac) + hist[i0 + 1][0] * frac) - ox
+                gy = (hist[i0][1] * (1.0 - frac) + hist[i0 + 1][1] * frac) - oy
+                adapter.circle(gx, gy, 5.5, gold[0], gold[1], gold[2], a_r, fill=False, width=1.5)
+                adapter.circle(gx, gy, 2.5, core_rgb[0], core_rgb[1], core_rgb[2], a_r, fill=True)
+                for k in range(max(0, i0), min(n_h - 1, i0 + 8)):
+                    ax, ay = hist[k][0] - ox, hist[k][1] - oy
+                    bx, by = hist[k + 1][0] - ox, hist[k + 1][1] - oy
+                    adapter.line(ax, ay, bx, by, gold[0], gold[1], gold[2], int(a_r * 0.55), width=1.4)
+        elif chrono_mode == "overdrive":
+            a_o = int(210 * opacity * max(0.3, env))
+            for k in range(3):
+                ang = now * 16.0 + k * (math.pi * 2.0 / 3.0)
+                sx = cx_w + math.cos(ang) * 16.0
+                sy = cy_w + math.sin(ang) * 16.0
+                tx = cx_w + math.cos(ang - 0.55) * 19.0
+                ty = cy_w + math.sin(ang - 0.55) * 19.0
+                adapter.line(tx, ty, sx, sy, gold[0], gold[1], gold[2], a_o, width=2.0)
+                adapter.circle(sx, sy, 2.2, core_rgb[0], core_rgb[1], core_rgb[2], a_o, fill=True)
+        elif chrono_mode == "dilate":
+            a_d = int(175 * opacity * max(0.25, env))
+            rad = 26.0 - 10.0 * math.sin(math.pi * chrono_progress)
+            adapter.circle(cx_w, cy_w, rad, dilate_rgb[0], dilate_rgb[1], dilate_rgb[2], a_d, fill=False, width=1.8)
+            adapter.circle(cx_w, cy_w, rad * 0.65, core_rgb[0], core_rgb[1], core_rgb[2], int(a_d * 0.55), fill=False, width=1.0)
 
     # 1. Motion-driven behaviors (when >=2 recent pointer points exist)
     n_pts = len(pts)

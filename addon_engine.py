@@ -96,10 +96,31 @@ def apply_addon_physics(
     sd_polygon = h["sd_polygon"]
 
     if addon_id == "chrono_pendulum":
-        t_cur, rewind_amt, stasis_glow = _chrono_time_map(vis_phase)
-        eff_vis = t_cur
-        eff_f = t_cur if abs(eff_f - vis_phase) < 1e-4 else (t_cur * 2.0) % 1.0
-        state.update({"t_cur": t_cur, "rewind_amt": rewind_amt, "stasis_glow": stasis_glow})
+        cmode = h.get("chrono_mode", "normal")
+        if cmode == "rewind":
+            t_cur = (1.0 - vis_phase) % 1.0
+            eff_vis = t_cur
+            eff_f = t_cur if abs(eff_f - vis_phase) < 1e-4 else (t_cur * 2.0) % 1.0
+            state.update({"chrono_mode": cmode, "t_cur": t_cur, "rewind_amt": 1.0, "stasis_glow": 0.4})
+        elif cmode == "overdrive":
+            t_cur = (vis_phase * 3.0) % 1.0
+            eff_vis = t_cur
+            eff_f = (eff_f * 3.0) % 1.0
+            state.update({"chrono_mode": cmode, "t_cur": t_cur, "overdrive_amt": 1.0})
+        elif cmode == "dilate":
+            # Stretched temporal bullet-time (moves 1/4th normal pace cleanly)
+            t_cur = 0.25 * vis_phase
+            eff_vis = t_cur
+            eff_f = 0.25 * f_phase
+            state.update({"chrono_mode": cmode, "t_cur": t_cur, "dilate_amt": 1.0})
+        else:
+            # Smooth baseline clockwork weave with subtle escapement tick cadence
+            s = vis_phase * 8.0
+            idx = int(math.floor(s))
+            t_tick = (idx + _smooth_scalar(0.0, 0.55, s - idx)) / 8.0
+            eff_vis = t_tick % 1.0
+            eff_f = eff_vis if abs(eff_f - vis_phase) < 1e-4 else ((eff_vis * 3.0) % 1.0)
+            state.update({"chrono_mode": "normal", "t_cur": vis_phase, "rewind_amt": 0.0, "stasis_glow": 0.0})
 
     elif addon_id == "frost_crystal":
         # Freeze time completely between p in [0.30, 0.60], advancing faster outside
@@ -227,6 +248,18 @@ def apply_addon_body_mod(body_rgb, body_alpha, state: dict, c_outline, c_pattern
             body_rgb = np.clip(body_rgb + (c_outline * 0.55 + c_core * 0.45) * dp[..., None] * 0.45, 0.0, 1.0)
     elif addon_id == "eclipse_corona":
         body_rgb = body_rgb * float(state.get("eclipse_umbral", 1.0))
+    elif addon_id == "chrono_pendulum":
+        cmode = state.get("chrono_mode", "normal")
+        if cmode == "rewind":
+            c_g = np.array([1.00, 0.80, 0.24], dtype=np.float32)
+            body_rgb = np.clip(body_rgb * 0.78 + c_g * 0.28, 0.0, 1.0)
+        elif cmode == "overdrive":
+            c_o = np.clip(c_core * 0.6 + np.array([1.00, 0.92, 0.45], dtype=np.float32) * 0.4, 0.0, 1.0)
+            body_rgb = np.clip(body_rgb + c_o * 0.22, 0.0, 1.0)
+        elif cmode == "dilate":
+            c_d = np.array([0.40, 0.65, 1.00], dtype=np.float32)
+            body_rgb = body_rgb * 0.72 + c_d * 0.24
+            body_alpha = body_alpha * 0.86
     return body_rgb, body_alpha
 
 
@@ -417,18 +450,30 @@ def render_addon_under(
         canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.009, d_jet)) * 0.68 * border_fade)
 
     elif addon_id == "chrono_pendulum":
-        # Golden temporal rewind ghost silhouette + heel chronometer gauge & reversing hand!
+        # Chronoweave: normal forward clockwork, OR rewind / overdrive / dilate anomaly silhouettes!
+        cmode = state.get("chrono_mode", "normal")
         t_cur = state.get("t_cur", phase)
-        rew = state.get("rewind_amt", 0.0)
-        stasis = state.get("stasis_glow", 0.0)
-        c_gold = np.clip(c_core * 0.5 + np.array([1.00, 0.82, 0.25], dtype=np.float32) * 0.5, 0.0, 1.0)
-        # Rewind echo silhouette trails out during active time rewind
-        if rew > 0.03:
-            g_off = 0.065 * rew
+        c_gold = np.clip(c_core * 0.45 + np.array([1.00, 0.82, 0.25], dtype=np.float32) * 0.55, 0.0, 1.0)
+        c_dilate = np.array([0.45, 0.78, 1.00], dtype=np.float32)
+
+        if cmode == "rewind":
+            g_off = 0.058 + 0.014 * math.sin(phase * tau * 2.0)
             sd_echo = sd_polygon(x - g_off, y - g_off * 0.75, verts)
             echo_edge = (1.0 - smoothstep(0.003, 0.012, np.abs(sd_echo))) * out_mask
-            canvas = additive_glow(canvas, c_gold, echo_edge * 0.88 * rew * border_fade)
-        # Compact chronometer semi-arc at lower-right heel
+            canvas = additive_glow(canvas, c_gold, echo_edge * 0.92 * border_fade)
+        elif cmode == "overdrive":
+            # Dual rapid velocity afterimages jittering off the blade
+            j1 = 0.038 * math.sin(phase * tau * 6.0)
+            sd_echo = sd_polygon(x - 0.045 - abs(j1), y - 0.025, verts)
+            echo_edge = (1.0 - smoothstep(0.003, 0.011, np.abs(sd_echo))) * out_mask
+            canvas = additive_glow(canvas, c_gold, echo_edge * 0.90 * border_fade)
+        elif cmode == "dilate":
+            # Slow-mo temporal bubble enclosing cursor flank
+            bubble = (1.0 - smoothstep(0.003, 0.012, np.abs(sd_blade - 0.055))) * out_mask
+            canvas = alpha_over(canvas, obsidian, bubble * 0.65 * border_fade)
+            canvas = additive_glow(canvas, c_dilate, bubble * 0.90 * border_fade)
+
+        # Crisp heel chronometer gauge & hand (forward clockwise, backward on rewind, fast on overdrive, creeping on dilate)
         cx_h, cy_h = 0.64, 0.58
         dx_c, dy_c = x - cx_h, y - cy_h
         rc = np.sqrt(dx_c * dx_c + dy_c * dy_c) + 1e-8
@@ -436,15 +481,19 @@ def render_addon_under(
         d_dial = np.where(out_mask, np.abs(rc - 0.16), 1e9)
         ticks = np.abs(np.sin(6.0 * ac))
         d_tick = np.where(out_mask & (rc > 0.13) & (rc < 0.17), ticks * 0.04, 1e9)
-        # Clock hand ticks clockwise on t_cur, whips backwards during rewind!
         h_ang = t_cur * tau - math.pi * 0.5
         hx_c, hy_c = cx_h + math.cos(h_ang) * 0.145, cy_h + math.sin(h_ang) * 0.145
         d_hand = np.where(out_mask, sd_segment(x, y, cx_h, cy_h, hx_c, hy_c), 1e9)
-        d_all = np.minimum(d_dial, np.minimum(d_tick, d_hand))
+        # Counter-swinging mini pendulum bob below dial
+        p_sw = 0.45 * math.sin(t_cur * tau)
+        px_p, py_p = cx_h + math.sin(p_sw) * 0.21, cy_h + math.cos(p_sw) * 0.21
+        d_bob = np.where(out_mask, np.sqrt((x - px_p) ** 2 + (y - py_p) ** 2), 1e9)
+        d_all = np.minimum(d_dial, np.minimum(d_tick, np.minimum(d_hand, d_bob - 0.020)))
         canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_all)) * 0.92 * border_fade)
-        dial_col = c_gold if (rew > 0.1 or stasis > 0.1) else c_outline
+        dial_col = c_gold if cmode in ("rewind", "overdrive") else (c_dilate if cmode == "dilate" else c_outline)
         canvas = additive_glow(canvas, dial_col, (1.0 - smoothstep(0.003, 0.009, d_dial)) * 0.95 * border_fade)
         canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.008, d_hand)) * 0.98 * border_fade)
+        canvas = additive_glow(canvas, dial_col, np.exp(-((d_bob / 0.022) ** 2)) * 0.95 * border_fade)
 
     elif addon_id == "dna_helix":
         # Intertwined bio-conduit helix along the cursor flank firing rungs toward blade
@@ -749,17 +798,22 @@ def render_addon_over(
         canvas = additive_glow(canvas, ice_col, frost_veins)
 
     elif addon_id == "chrono_pendulum":
-        # Rewind scanline shimmer sweeping backward along blade when time rewinds!
-        rew = float(state.get("rewind_amt", 0.0))
-        stasis = float(state.get("stasis_glow", 0.0))
+        # Anomaly-specific blade overlays: rewind scanlines, overdrive streaks, or dilate time grid
+        cmode = state.get("chrono_mode", "normal")
         c_gold = np.clip(c_core * 0.45 + np.array([1.00, 0.84, 0.25], dtype=np.float32) * 0.55, 0.0, 1.0)
-        if stasis > 0.05:
-            canvas = additive_glow(canvas, c_gold, np.exp(-((geo["d_tip"] / 0.045) ** 2)) * stasis * 0.95)
-        if rew > 0.05:
-            # Backward-moving golden scanline from tail -> tip
-            scan_pos = 0.85 * (1.0 - ((phase - 0.62) / 0.38))
+        if cmode == "rewind":
+            scan_pos = 0.88 * (1.0 - phase)
             d_scan = np.abs((x + y) * 0.5 - scan_pos)
-            canvas = additive_glow(canvas, c_gold, np.exp(-((d_scan / 0.030) ** 2)) * in_blade * rew * 0.92)
+            canvas = additive_glow(canvas, c_gold, np.exp(-((d_scan / 0.032) ** 2)) * in_blade * 0.95)
+        elif cmode == "overdrive":
+            scan_pos = ((phase * 3.0) % 1.0) * 0.95
+            d_scan = np.abs((x + y) * 0.5 - scan_pos)
+            canvas = additive_glow(canvas, c_gold, np.exp(-((d_scan / 0.025) ** 2)) * in_blade * 0.92)
+            canvas = additive_glow(canvas, c_core, np.exp(-((geo["d_tip"] / 0.035) ** 2)) * 0.90)
+        elif cmode == "dilate":
+            c_dilate = np.array([0.45, 0.82, 1.00], dtype=np.float32)
+            ripple = 0.5 + 0.5 * np.sin((x + y) * 28.0 - phase * tau)
+            canvas = additive_glow(canvas, c_dilate, ripple * in_blade * 0.35)
 
     elif addon_id == "shrine_torii":
         # White-hot slash flash right across the fault shear line!

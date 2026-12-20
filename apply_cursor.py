@@ -9,6 +9,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 BACKUP_PATH = os.path.join(BASE_DIR, "cursor_backup.json")
 STATE_PATH = os.path.join(BASE_DIR, "cursor_state.json")
 ACTIVE_ROOT = os.path.join(BASE_DIR, "active_cursors")
+CHRONO_DIR = os.path.join(ACTIVE_ROOT, "chrono_variants")
 REG_PATH = r"Control Panel\Cursors"
 
 CURSOR_FILES = {
@@ -147,6 +148,37 @@ def apply_custom(primary_only: bool = False):
     with open(STATE_PATH, "w", encoding="utf-8") as f:
         json.dump({"enabled": True, "slot": slot}, f)
     print("Cyber-Prism cursors are now ACTIVE system-wide!")
+
+
+def apply_chrono_variant(variant: str) -> bool:
+    """Instantaneously swap primary pointer to a Chronoweave time-anomaly .ani variant."""
+    slot = "a"
+    if os.path.exists(STATE_PATH):
+        try:
+            with open(STATE_PATH, "r", encoding="utf-8") as f:
+                st = json.load(f)
+            if not st.get("enabled", True):
+                return False
+            if st.get("slot") in ("a", "b"):
+                slot = st["slot"]
+        except Exception:
+            pass
+
+    if variant == "normal":
+        dst = os.path.join(ACTIVE_ROOT, f"slot_{slot}", CURSOR_FILES["Arrow"])
+    elif variant in ("rewind", "overdrive", "dilate"):
+        dst = os.path.join(CHRONO_DIR, f"arrow_{variant}.ani")
+    else:
+        return False
+
+    if not os.path.exists(dst):
+        return False
+
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, "Arrow", 0, winreg.REG_EXPAND_SZ, dst)
+        winreg.SetValueEx(k, "Hand", 0, winreg.REG_EXPAND_SZ, dst)
+    reload_system_cursors()
+    return True
 
 
 if __name__ == "__main__":

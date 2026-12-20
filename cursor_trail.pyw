@@ -7,13 +7,15 @@ import wave
 import struct
 import subprocess
 import random
+import threading
 import winsound
 import ctypes
 from ctypes import wintypes
 from cursor_config import CONFIG_PATH, load_config, hex_to_rgb_tuple
+from apply_cursor import apply_chrono_variant
 from trail_effects import draw_trail
 from ripple_effects import draw_ripple
-from addon_fx import draw_addon_behavior_fx
+from addon_fx import ChronoweaveScheduler, draw_addon_behavior_fx
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PID_PATH = os.path.join(BASE_DIR, "trail.pid")
@@ -489,10 +491,29 @@ def _acquire_dib(w: int, h: int):
     return screen_dc, mem_dc, hbmp, old_bmp, False
 
 
-def render_effects(hwnd, ripples, laser_pts, now: float, cfg: dict):
+def render_effects(
+    hwnd,
+    ripples,
+    laser_pts,
+    now: float,
+    cfg: dict,
+    chrono_mode: str = "normal",
+    chrono_progress: float = 0.0,
+    cursor_pos: tuple[float, float] | None = None,
+    chrono_history: list | None = None,
+):
     global _last_topmost_ts
     xs = [r[0] for r in ripples] + [p[0] for p in laser_pts]
     ys = [r[1] for r in ripples] + [p[1] for p in laser_pts]
+    if chrono_mode != "normal":
+        if cursor_pos is not None:
+            xs.append(cursor_pos[0])
+            ys.append(cursor_pos[1])
+        if chrono_history and chrono_mode == "rewind":
+            xs.extend(p[0] for p in chrono_history[-24:])
+            ys.extend(p[1] for p in chrono_history[-24:])
+    if not xs or not ys:
+        return
     ripple_max_rad = float(cfg.get("ripple_size", 28))
     pad = max(120, int(ripple_max_rad * 2.7) + 32)
     left = int(min(xs)) - pad
@@ -556,6 +577,10 @@ def render_effects(hwnd, ripples, laser_pts, now: float, cfg: dict):
             s_rgb,
             c_rgb,
             opacity=min(trail_op, 0.95),
+            chrono_mode=chrono_mode,
+            chrono_progress=chrono_progress,
+            cursor_pos=cursor_pos,
+            chrono_history=chrono_history,
         )
 
     gdiplus.GdipDeleteGraphics(gfx)
@@ -696,6 +721,10 @@ def main():
     was_l = False
     was_r = False
     cleared = True
+    chrono_sched = ChronoweaveScheduler(time.perf_counter())
+    chrono_active = ("chrono_pendulum" in (cfg.get("addons") or []))
+    chrono_history = []
+    cur_pos: tuple[float, float] | None = None
 
     try:
         while True:
@@ -712,6 +741,13 @@ def main():
                 if sig != last_cfg_sig:
                     last_cfg_sig = sig
                     cfg = load_config()
+                    now_chrono = ("chrono_pendulum" in (cfg.get("addons") or []))
+                    if now_chrono != chrono_active:
+                        chrono_active = now_chrono
+                        chrono_sched.reset(now)
+                        chrono_history.clear()
+                        if not chrono_active:
+                            threading.Thread(target=apply_chrono_variant, args=("normal",), daemon=True).start()
 
             max_ripple_age = float(cfg.get("ripple_duration", 0.22))
             max_laser_age = float(cfg.get("trail_length", 0.26))
@@ -739,6 +775,12 @@ def main():
             r_down = bool(user32.GetAsyncKeyState(0x02) & 0x8000)
 
             has_pos = bool(user32.GetCursorPos(ctypes.byref(pt)))
+            if has_pos:
+                cur_pos = (float(pt.x), float(pt.y))
+                if chrono_active:
+                    if not chrono_history or math.hypot(cur_pos[0] - chrono_history[-1][0], cur_pos[1] - chrono_history[-1][1]) >= 3.0:
+                        chrono_history.append([cur_pos[0], cur_pos[1], now])
+                    chrono_history = [p for p in chrono_history if (now - p[2]) <= 2.6]
             if has_pos and trail_style != "none":
                 mx, my = float(pt.x), float(pt.y)
                 if not laser_pts or math.hypot(mx - laser_pts[-1][0], my - laser_pts[-1][1]) >= 4.0:
@@ -747,6 +789,12 @@ def main():
                         laser_pts = laser_pts[-22:]
             elif trail_style == "none":
                 laser_pts.clear()
+
+            chrono_mode, chrono_prog = "normal", 0.0
+            if chrono_active:
+                chrono_mode, chrono_changed, chrono_prog = chrono_sched.update(now)
+                if chrono_changed:
+                    threading.Thread(target=apply_chrono_variant, args=(chrono_mode,), daemon=True).start()
 
             is_sukuna_sfx = (cfg.get("preset") == "crimson_katana")
             if l_down and not was_l:
@@ -768,11 +816,17 @@ def main():
             ripples = [r for r in ripples if (now - r[3]) <= max_ripple_age]
             laser_pts = [p for p in laser_pts if (now - p[2]) <= max_laser_age]
 
-            # 0. Mouse Trail (crisp high-visibility laser dots, solid ribbon, or glowing sparks)
-            if ripples or len(laser_pts) >= 2:
+            # 0. Mouse Trail / Ripples / Chronoweave Anomaly Overlay
+            if ripples or len(laser_pts) >= 2 or (chrono_active and chrono_mode != "normal" and cur_pos is not None):
                 if not user32.IsWindow(hwnd):
                     hwnd = create_overlay_window()
-                render_effects(hwnd, ripples, laser_pts, now, cfg)
+                render_effects(
+                    hwnd, ripples, laser_pts, now, cfg,
+                    chrono_mode=chrono_mode,
+                    chrono_progress=chrono_prog,
+                    cursor_pos=cur_pos,
+                    chrono_history=chrono_history,
+                )
                 cleared = False
                 rem = active_dt - (time.perf_counter() - now)
                 if rem > 0.001:
@@ -787,6 +841,11 @@ def main():
         with open(LOG_PATH, "w", encoding="utf-8") as lf:
             traceback.print_exc(file=lf)
     finally:
+        if chrono_sched.active_mode != "normal":
+            try:
+                apply_chrono_variant("normal")
+            except Exception:
+                pass
         gdiplus.GdiplusShutdown(gp_token)
         if os.path.exists(PID_PATH):
             try:

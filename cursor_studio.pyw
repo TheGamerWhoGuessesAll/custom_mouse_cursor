@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageTk
 import tkinter as tk
 from tkinter import colorchooser, ttk
 
-# Per-Monitor v2 DPI awareness MUST run before creating Tk() so fonts/UI are razor-sharp
+# Per-Monitor v2 DPI awareness + 1ms Windows multimedia timer resolution for tear-free 60 FPS preview
 try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
@@ -23,6 +23,10 @@ except Exception:
         ctypes.windll.user32.SetProcessDPIAware()
     except Exception:
         pass
+try:
+    ctypes.windll.winmm.timeBeginPeriod(1)
+except Exception:
+    pass
 
 from cursor_config import (
     BASE_DIR,
@@ -38,11 +42,12 @@ from cursor_config import (
     save_user_default,
 )
 from apply_cursor import apply_custom, apply_cursor_size
-from addon_fx import draw_addon_behavior_fx
+from addon_fx import ChronoweaveScheduler, draw_addon_behavior_fx
 from generate_cursors import (
     _build_dismantle_ani_plan,
     _get_dpi_scale,
     _get_static_geo,
+    build_chrono_anomaly_arrows,
     build_primary_pointers,
     build_secondary_cursors,
     get_pointer_hotspot,
@@ -514,6 +519,12 @@ class CursorStudioApp(tk.Tk):
         self._preview_hotspot: tuple[int, int] = (4, 4)
         self._preview_gen_token = 0
         self._ready_preview = None
+        self._pending_tk_queue = None  # (token, frames, seq, built_tk_list)
+        self._preview_step_pos = 0.0
+        self._last_anim_t = time.perf_counter()
+        self._chrono_sched = ChronoweaveScheduler(self._last_anim_t)
+        self._chrono_history: list[list[float]] = []
+        self._last_chrono_mode = "normal"
         self._bg_cache_size = (0, 0)
         self._bg_cache_img: Image.Image | None = None
         self._bg_tk_img: ImageTk.PhotoImage | None = None
@@ -973,7 +984,7 @@ class CursorStudioApp(tk.Tk):
             ("plasma_wings", "Seraph Wings", "Sculpted asymmetric Valkyrie pinions unfurling behind upper shoulder"),
             ("shrine_torii", "Cursed Sever & Ofuda", "Shears cursor across a slash fault + floating enchanted Ofuda talismans"),
             ("graviton_vortex", "Graviton Vortex", "Real black hole lensing warps cursor patterns + relativistic jets"),
-            ("chrono_pendulum", "Chrono Time-Rewind", "Rewinds cursor animation & mouse path backwards with golden echo wake"),
+            ("chrono_pendulum", "Chronoweave", "Unpredictable 20-30s time procs: rewind, overdrive speed-up & slow-mo dilation"),
             ("dna_helix", "Bio-Gene Conduit", "Intertwined double helix firing luminous pulses up the cursor spine"),
             ("orbital_satellites", "Orbital Drones", "Chevron escort drones firing charge lasers into the cursor tip"),
             ("aurora_ribbon", "Aurora Streamers", "Twin S-curve comet-tail silk ribbons streaming off wingtip & heel"),
@@ -1483,7 +1494,8 @@ class CursorStudioApp(tk.Tk):
             try:
                 eff_kind = cfg_snap.get("outside_effect", "none")
                 _get_static_geo(src_px, "arrow", eff_kind)
-                workers = min(12, max(4, os.cpu_count() or 4))
+                # Cap preview thread pool cleanly so Tk's 60 FPS UI thread never starves for CPU
+                workers = min(4, max(2, (os.cpu_count() or 4) // 2))
 
                 def _r_one(idx: int) -> Image.Image:
                     p_ov = phase_plan[idx] if phase_plan is not None else None
@@ -1634,6 +1646,10 @@ class CursorStudioApp(tk.Tk):
             return
         cur = list(self.cfg.get("addons") or [])
         self.cfg["addons"] = [] if addon_id in cur else [addon_id]
+        if "chrono_pendulum" in self.cfg["addons"]:
+            self._chrono_sched.reset(time.perf_counter())
+            self._chrono_history.clear()
+            self._last_chrono_mode = "normal"
         self._refresh_addon_buttons()
         self._refresh_cursor_preview_cache()
         self._on_cursor_appearance_edited()
@@ -2105,13 +2121,25 @@ class CursorStudioApp(tk.Tk):
                     with self._build_lock:
                         if self._pending_cfg is not None:
                             continue
-                        self._building = False
+                        need_chrono = ("chrono_pendulum" in (cur_cfg.get("addons") or []))
+                        if not need_chrono:
+                            self._building = False
                     p1_dur, p2_dur = t1 - t0, t2 - t1
                     mkey = self._get_apply_mode_key(cur_cfg)
                     self.after(0, lambda d1=p1_dur, d2=p2_dur, mk=mkey: (
                         self._finish_apply_progress(True, d1, d2, mk),
                         self._set_status("Active on Windows — all changes sync automatically.", OK_COLOR),
                     ))
+
+                    if need_chrono:
+                        def _chrono_cancelled():
+                            with self._build_lock:
+                                return self._pending_cfg is not None
+                        build_chrono_anomaly_arrows(cur_cfg, cancel_cb=_chrono_cancelled)
+                        with self._build_lock:
+                            if self._pending_cfg is not None:
+                                continue
+                            self._building = False
                     break
                 except Exception as exc:
                     with self._build_lock:
@@ -2129,8 +2157,12 @@ class CursorStudioApp(tk.Tk):
     def _on_canvas_move(self, event):
         self.mouse_x = float(event.x)
         self.mouse_y = float(event.y)
+        now = time.perf_counter()
+        if "chrono_pendulum" in (self.cfg.get("addons") or []):
+            if not self._chrono_history or math.hypot(self.mouse_x - self._chrono_history[-1][0], self.mouse_y - self._chrono_history[-1][1]) >= 3.0:
+                self._chrono_history.append([self.mouse_x, self.mouse_y, now])
+            self._chrono_history = [p for p in self._chrono_history if now - p[2] <= 2.6]
         if self.cfg["trail_style"] != "none":
-            now = time.perf_counter()
             if not self.trail_pts or math.hypot(self.mouse_x - self.trail_pts[-1][0], self.mouse_y - self.trail_pts[-1][1]) >= 3.0:
                 self.trail_pts.append((self.mouse_x, self.mouse_y, now))
                 if len(self.trail_pts) > 22:
@@ -2172,32 +2204,82 @@ class CursorStudioApp(tk.Tk):
     def _animate_preview(self):
         if self._closed:
             return
+        t0 = time.perf_counter()
         try:
             pending = self._ready_preview
             if pending is not None:
                 self._ready_preview = None
                 p_tok, p_frames, p_seq = pending
                 if p_tok == self._preview_gen_token and not self._closed:
-                    self._preview_frames = p_frames
-                    self._preview_tk_frames = [ImageTk.PhotoImage(im) for im in p_frames]
-                    self._preview_seq = p_seq
-                    self._last_cur_idx = -1
+                    if len(p_frames) <= 30:
+                        self._preview_frames = p_frames
+                        self._preview_tk_frames = [ImageTk.PhotoImage(im) for im in p_frames]
+                        self._preview_seq = p_seq
+                        self._last_cur_idx = -1
+                        self._pending_tk_queue = None
+                    else:
+                        # Incrementally convert large sprite buffers (16 frames/tick) to avoid main-thread frame drops
+                        self._pending_tk_queue = [p_tok, p_frames, p_seq, []]
+
+            q = self._pending_tk_queue
+            if q is not None:
+                q_tok, q_frames, q_seq, built = q
+                if q_tok != self._preview_gen_token or self._closed:
+                    self._pending_tk_queue = None
+                else:
+                    end_i = min(len(q_frames), len(built) + 16)
+                    for k in range(len(built), end_i):
+                        built.append(ImageTk.PhotoImage(q_frames[k]))
+                    if len(built) >= len(q_frames):
+                        self._preview_frames = q_frames
+                        self._preview_tk_frames = built
+                        self._preview_seq = q_seq
+                        self._last_cur_idx = -1
+                        self._pending_tk_queue = None
+
             self._animate_preview_step()
         except Exception:
             pass
         finally:
             if not self._closed:
-                self._anim_after_id = self.after(16, self._animate_preview)
+                spent_ms = int((time.perf_counter() - t0) * 1000.0)
+                delay = max(1, 16 - spent_ms)
+                self._anim_after_id = self.after(delay, self._animate_preview)
 
     def _animate_preview_step(self):
         w = max(300, self.canvas.winfo_width())
         h = max(220, self.canvas.winfo_height())
         now = time.perf_counter()
+        dt = max(0.0, min(0.05, now - self._last_anim_t))
+        self._last_anim_t = now
 
         # Watchdog: ensure BGM never plays while minimized, unfocused, or closed
         if now - self._last_focus_poll >= 0.35:
             self._last_focus_poll = now
             self._check_bgm_focus()
+
+        # Chronoweave scheduler: 3 independent random 20-30s time anomalies (rewind / overdrive / dilate)
+        active_addons = [a for a in (self.cfg.get("addons") or []) if a and a != "none"]
+        chrono_on = ("chrono_pendulum" in active_addons)
+        chrono_mode, chrono_prog, speed_mult = "normal", 0.0, 1.0
+        if chrono_on:
+            chrono_mode, _changed, chrono_prog = self._chrono_sched.update(now)
+            if chrono_mode != self._last_chrono_mode:
+                self._last_chrono_mode = chrono_mode
+                if chrono_mode == "rewind":
+                    self._set_status("Chronoweave anomaly: Temporal Rewind triggered!", WARN_COLOR)
+                elif chrono_mode == "overdrive":
+                    self._set_status("Chronoweave anomaly: Overdrive (3.5x) triggered!", ACCENT)
+                elif chrono_mode == "dilate":
+                    self._set_status("Chronoweave anomaly: Time Dilation (0.2x) triggered!", ACCENT)
+                elif not self._building:
+                    self._set_status("Active on Windows — all changes sync automatically.", OK_COLOR)
+            if chrono_mode == "rewind":
+                speed_mult = -2.4
+            elif chrono_mode == "overdrive":
+                speed_mult = 3.5
+            elif chrono_mode == "dilate":
+                speed_mult = 0.22
 
         # 0. Persistent cached background layer (only rebuilt on window resize!)
         if self._bg_cache_size != (w, h) or self._bg_item_id is None:
@@ -2208,7 +2290,7 @@ class CursorStudioApp(tk.Tk):
             else:
                 self.canvas.itemconfigure(self._bg_item_id, image=self._bg_tk_img)
 
-        # 1-2. Trail & Click Ripples overlay (ONLY allocated when trails or ripples are actually active!)
+        # 1-2. Trail & Click Ripples overlay (ONLY allocated when trails/ripples/anomaly FX are active!)
         max_age = float(self.cfg["trail_length"])
         t_op = float(self.cfg["trail_opacity"])
         self.trail_pts = [p for p in self.trail_pts if now - p[2] <= max_age]
@@ -2222,7 +2304,8 @@ class CursorStudioApp(tk.Tk):
 
         has_trail = (t_style != "none" and len(self.trail_pts) >= 2)
         has_ripples = (r_style != "none" and len(self.ripples) > 0)
-        if has_trail or has_ripples:
+        has_chrono_fx = (chrono_on and chrono_mode != "normal")
+        if has_trail or has_ripples or has_chrono_fx:
             overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
             od = ImageDraw.Draw(overlay)
 
@@ -2252,7 +2335,6 @@ class CursorStudioApp(tk.Tk):
                     t = (now - born) / r_dur
                     if t < 1.0:
                         draw_ripple(pil_adapter, rx, ry, t, r_style, hex_to_rgb_tuple(rhex), r_max, r_op, seed_val=born)
-            active_addons = [a for a in (self.cfg.get("addons") or []) if a and a != "none"]
             if active_addons:
                 draw_addon_behavior_fx(
                     pil_adapter,
@@ -2266,6 +2348,10 @@ class CursorStudioApp(tk.Tk):
                     hex_to_rgb_tuple(self.cfg["secondary_color"]),
                     hex_to_rgb_tuple(self.cfg["core_color"]),
                     opacity=min(t_op, 0.95),
+                    chrono_mode=chrono_mode,
+                    chrono_progress=chrono_prog,
+                    cursor_pos=(self.mouse_x, self.mouse_y),
+                    chrono_history=self._chrono_history,
                 )
 
             self._tk_ov_img = ImageTk.PhotoImage(overlay)
@@ -2278,14 +2364,18 @@ class CursorStudioApp(tk.Tk):
         elif self._ov_item_id is not None:
             self.canvas.itemconfigure(self._ov_item_id, state="hidden")
 
-        # 3. Direct native-pixel Tk sprite blit of the exact 64x64 .ani cursor frame (0.05ms/frame -> zero lag!)
+        # 3. Direct native-pixel Tk sprite blit using continuous phase accumulator (zero teleport on speed changes!)
         if self._preview_tk_frames:
             fps = getattr(self, "_preview_fps", 30.0)
+            seq_len = len(self._preview_seq) if self._preview_seq is not None else len(self._preview_tk_frames)
+            self._preview_step_pos = (self._preview_step_pos + dt * fps * speed_mult) % max(1, seq_len)
+            step_i = int(self._preview_step_pos) % max(1, seq_len)
             if self._preview_seq is not None:
-                step_i = int((now * fps) % len(self._preview_seq))
                 f_idx = self._preview_seq[step_i]
             else:
-                f_idx = int((now * fps) % len(self._preview_tk_frames))
+                f_idx = step_i % len(self._preview_tk_frames)
+            if f_idx >= len(self._preview_tk_frames):
+                f_idx = 0
             hx, hy = self._preview_hotspot
             px = int(round(self.mouse_x)) - hx
             py = int(round(self.mouse_y)) - hy
@@ -2310,6 +2400,10 @@ class CursorStudioApp(tk.Tk):
                 except Exception:
                     pass
         self._stop_bgm_now()
+        try:
+            ctypes.windll.winmm.timeEndPeriod(1)
+        except Exception:
+            pass
         try:
             if os.path.exists(STUDIO_PID_PATH):
                 os.remove(STUDIO_PID_PATH)
@@ -2342,6 +2436,10 @@ if __name__ == "__main__":
         app.mainloop()
     finally:
         stop_bgm()
+        try:
+            ctypes.windll.winmm.timeEndPeriod(1)
+        except Exception:
+            pass
         try:
             if os.path.exists(STUDIO_PID_PATH):
                 os.remove(STUDIO_PID_PATH)
