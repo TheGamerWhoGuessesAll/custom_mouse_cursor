@@ -502,8 +502,9 @@ class CursorStudioApp(tk.Tk):
         self._apply_prog_start_t = 0.0
         self._apply_prog_p2_t = 0.0
         self._apply_prog_color = OK_COLOR
-        self._est_phase1_sec = 0.45
-        self._est_phase2_sec = 0.85
+        self._est_timings = self._load_apply_timings()
+        self._active_prog_mode = self._get_apply_mode_key(self.cfg)
+        self._est_phase1_sec, self._est_phase2_sec = self._est_timings[self._active_prog_mode]
 
         # Real 64x64 cursor animation cache rendered by generate_cursors.py (pre-converted Tk sprites = 0.05ms/frame!)
         self._preview_frames: list[Image.Image] = []
@@ -1799,10 +1800,49 @@ class CursorStudioApp(tk.Tk):
         if fill_w > 0:
             c.create_rectangle(0, 0, fill_w, h, fill=self._apply_prog_color, outline="")
 
+    def _get_apply_mode_key(self, cfg: dict) -> str:
+        if cfg.get("border_style") == "dismantle":
+            return "dismantle"
+        if cfg.get("preset") == "celestial_nebula" and cfg.get("outside_effect") == "celestial_cosmos":
+            return "celestial"
+        return "standard"
+
+    def _load_apply_timings(self) -> dict[str, list[float]]:
+        defaults = {
+            "dismantle": [15.0, 10.0],
+            "celestial": [11.0, 9.0],
+            "standard": [4.5, 6.5],
+        }
+        tpath = os.path.join(BASE_DIR, "apply_timings.json")
+        try:
+            import json
+            if os.path.exists(tpath):
+                raw = json.load(open(tpath, "r", encoding="utf-8"))
+                for k, v in defaults.items():
+                    if isinstance(raw.get(k), list) and len(raw[k]) == 2:
+                        defaults[k] = [max(0.5, min(120.0, float(raw[k][0]))), max(0.5, min(120.0, float(raw[k][1])))]
+        except Exception:
+            pass
+        return defaults
+
+    def _save_apply_timings(self):
+        tpath = os.path.join(BASE_DIR, "apply_timings.json")
+        try:
+            import json
+            with open(tpath, "w", encoding="utf-8") as f:
+                json.dump(self._est_timings, f, indent=2)
+        except Exception:
+            pass
+
     def _start_apply_progress(self):
         if self._apply_prog_after_id is not None:
             self.after_cancel(self._apply_prog_after_id)
             self._apply_prog_after_id = None
+        self._active_prog_mode = self._get_apply_mode_key(self.cfg)
+        p1, p2 = self._est_timings[self._active_prog_mode]
+        sz_mult = 1.35 if int(self.cfg.get("cursor_size", 32)) > 64 else 1.0
+        self._est_phase1_sec = p1 * sz_mult
+        self._est_phase2_sec = p2 * sz_mult
         self._apply_prog_phase = 1
         self._apply_prog_val = 0.04
         self._apply_prog_start_t = time.perf_counter()
@@ -1811,7 +1851,7 @@ class CursorStudioApp(tk.Tk):
         total_est = self._est_phase1_sec + self._est_phase2_sec + 0.12
         self._set_status(f"Applying cursor live to Windows (~{total_est:.1f}s)...", ACCENT)
         self._draw_apply_progress()
-        self._apply_prog_after_id = self.after(35, self._tick_apply_progress)
+        self._apply_prog_after_id = self.after(50, self._tick_apply_progress)
 
     def _set_apply_progress_phase(self, phase: int):
         if self._closed or self._apply_prog_phase == 0:
@@ -1823,16 +1863,21 @@ class CursorStudioApp(tk.Tk):
             self._apply_prog_color = ACCENT
             self._draw_apply_progress()
 
-    def _finish_apply_progress(self, ok: bool, p1_dur: float = 0.0, p2_dur: float = 0.0):
+    def _finish_apply_progress(self, ok: bool, p1_dur: float = 0.0, p2_dur: float = 0.0, mode_key: str | None = None):
         if self._apply_prog_after_id is not None:
             self.after_cancel(self._apply_prog_after_id)
             self._apply_prog_after_id = None
         self._apply_prog_phase = 0
         if ok:
-            if 0.05 <= p1_dur <= 10.0:
-                self._est_phase1_sec = 0.6 * self._est_phase1_sec + 0.4 * p1_dur
-            if 0.05 <= p2_dur <= 15.0:
-                self._est_phase2_sec = 0.6 * self._est_phase2_sec + 0.4 * p2_dur
+            mkey = mode_key or self._active_prog_mode
+            if mkey in self._est_timings:
+                old_p1, old_p2 = self._est_timings[mkey]
+                if 0.1 <= p1_dur <= 120.0:
+                    old_p1 = 0.55 * old_p1 + 0.45 * p1_dur
+                if 0.1 <= p2_dur <= 120.0:
+                    old_p2 = 0.55 * old_p2 + 0.45 * p2_dur
+                self._est_timings[mkey] = [old_p1, old_p2]
+                self._save_apply_timings()
             self._apply_prog_val = 1.0
             self._apply_prog_color = OK_COLOR
         else:
@@ -1847,20 +1892,27 @@ class CursorStudioApp(tk.Tk):
         now = time.perf_counter()
         if self._apply_prog_phase == 1:
             elapsed = max(0.0, now - self._apply_prog_start_t)
-            est1 = max(0.2, self._est_phase1_sec + 0.12)
+            est1 = max(0.5, self._est_phase1_sec + 0.12)
             # Ease smoothly toward 45% during primary pointer build
-            self._apply_prog_val = 0.04 + 0.41 * (1.0 - math.exp(-2.4 * elapsed / est1))
-            rem = max(0.1, (est1 + self._est_phase2_sec) - elapsed)
+            self._apply_prog_val = 0.04 + 0.41 * (1.0 - math.exp(-2.2 * elapsed / est1))
+            if elapsed < est1 * 0.9:
+                rem1 = est1 - elapsed
+            else:
+                rem1 = max(0.5, est1 * 0.25 * math.exp(-(elapsed - est1 * 0.9) / max(1.0, est1)))
+            rem = rem1 + self._est_phase2_sec
             self._set_status(f"Applying cursor live to Windows (~{rem:.1f}s)...", ACCENT)
         elif self._apply_prog_phase == 2:
             elapsed2 = max(0.0, now - self._apply_prog_p2_t)
-            est2 = max(0.2, self._est_phase2_sec)
+            est2 = max(0.5, self._est_phase2_sec)
             # Ease smoothly from 45% toward 96% during secondary cursors build
-            self._apply_prog_val = max(self._apply_prog_val, 0.45 + 0.51 * (1.0 - math.exp(-2.6 * elapsed2 / est2)))
-            rem = max(0.1, est2 - elapsed2)
-            self._set_status(f"Pointer applied. Finishing secondary cursors (~{rem:.1f}s)...", OK_COLOR)
+            self._apply_prog_val = max(self._apply_prog_val, 0.45 + 0.51 * (1.0 - math.exp(-2.4 * elapsed2 / est2)))
+            if elapsed2 < est2 * 0.9:
+                rem2 = est2 - elapsed2
+                self._set_status(f"Pointer applied. Finishing secondary cursors (~{rem2:.1f}s)...", OK_COLOR)
+            else:
+                self._set_status("Pointer applied. Finishing secondary cursors...", OK_COLOR)
         self._draw_apply_progress()
-        self._apply_prog_after_id = self.after(35, self._tick_apply_progress)
+        self._apply_prog_after_id = self.after(50, self._tick_apply_progress)
 
     def _set_status(self, msg: str, color: str = TEXT_MUTED):
         self.status_lbl.configure(text=msg, fg=color)
@@ -2054,8 +2106,9 @@ class CursorStudioApp(tk.Tk):
                             continue
                         self._building = False
                     p1_dur, p2_dur = t1 - t0, t2 - t1
-                    self.after(0, lambda d1=p1_dur, d2=p2_dur: (
-                        self._finish_apply_progress(True, d1, d2),
+                    mkey = self._get_apply_mode_key(cur_cfg)
+                    self.after(0, lambda d1=p1_dur, d2=p2_dur, mk=mkey: (
+                        self._finish_apply_progress(True, d1, d2, mk),
                         self._set_status("Active on Windows — all changes sync automatically.", OK_COLOR),
                     ))
                     break
