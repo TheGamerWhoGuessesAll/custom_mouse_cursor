@@ -704,7 +704,9 @@ def sanitize_config(raw: dict[str, Any] | None) -> dict[str, Any]:
     except (TypeError, ValueError):
         pass
     raw_addons = raw.get("addons")
-    if isinstance(raw_addons, list):
+    if cfg.get("border_style") == "hypercube_4d" or cfg.get("preset") == "tesseract_4d":
+        cfg["addons"] = []
+    elif isinstance(raw_addons, list):
         clean_ad: list[str] = []
         for a in raw_addons:
             if isinstance(a, str) and a in VALID_ADDONS:

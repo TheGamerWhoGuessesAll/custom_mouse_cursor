@@ -1636,6 +1636,8 @@ class CursorStudioApp(tk.Tk):
             self.cfg["ripple_style"] = p["default_ripple_style"]
         elif self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter", "tesseract_collapse"):
             self.cfg["ripple_style"] = "subtle"
+        if p.get("border_style") == "hypercube_4d" or key == "tesseract_4d":
+            self.cfg["addons"] = []
         self._sync_ui_from_cfg()
         self._refresh_cursor_preview_cache()
         self._on_cursor_appearance_edited()
@@ -1716,18 +1718,37 @@ class CursorStudioApp(tk.Tk):
         self._apply_size_debounced(new_sz)
 
     def _refresh_addon_buttons(self):
-        active_set = set(self.cfg.get("addons") or [])
+        is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
+        active_set = set() if is_4d else set(self.cfg.get("addons") or [])
         for aid, btn in self.addon_btns.items():
             on = aid in active_set
-            btn.configure(
-                bg=ACCENT_DARK if on else BG_INPUT,
-                fg=ACCENT if on else TEXT_MUTED,
-                highlightthickness=1,
-                highlightbackground=ACCENT if on else BORDER,
-            )
+            if is_4d:
+                btn.configure(
+                    state="disabled",
+                    bg=BG_ROOT,
+                    fg=TEXT_MUTED,
+                    highlightthickness=1,
+                    highlightbackground=BORDER,
+                    cursor="arrow",
+                )
+            else:
+                btn.configure(
+                    state="normal",
+                    bg=ACCENT_DARK if on else BG_INPUT,
+                    fg=ACCENT if on else TEXT_MUTED,
+                    highlightthickness=1,
+                    highlightbackground=ACCENT if on else BORDER,
+                    cursor="hand2",
+                )
+        if hasattr(self, "addon_desc_lbl"):
+            if is_4d:
+                self.addon_desc_lbl.configure(text="Add-ons are disabled for the standalone 4D Tesseract theme.", fg=TEXT_MUTED)
+            else:
+                self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED)
 
     def _toggle_addon(self, addon_id: str):
-        if self._syncing or addon_id not in VALID_ADDONS:
+        is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
+        if self._syncing or is_4d or addon_id not in VALID_ADDONS:
             return
         cur = list(self.cfg.get("addons") or [])
         self.cfg["addons"] = [] if addon_id in cur else [addon_id]
@@ -2364,7 +2385,8 @@ class CursorStudioApp(tk.Tk):
             self._check_bgm_focus()
 
         # Chronoweave scheduler: 3 independent random 20-30s time anomalies (rewind / overdrive / dilate)
-        active_addons = [a for a in (self.cfg.get("addons") or []) if a and a != "none"]
+        is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
+        active_addons = [] if is_4d else [a for a in (self.cfg.get("addons") or []) if a and a != "none"]
         chrono_on = ("chrono_pendulum" in active_addons)
         chrono_mode, chrono_prog, speed_mult = "normal", 0.0, 1.0
         if chrono_on:

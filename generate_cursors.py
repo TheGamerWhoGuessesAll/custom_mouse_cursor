@@ -2394,7 +2394,7 @@ def render_violent_prism_frame(
         "midpoint_lightning": midpoint_lightning,
         "chrono_mode": cfg.get("_chrono_mode", "normal"),
     }
-    active_addons = [a for a in (cfg.get("addons") or []) if a and a != "none"]
+    active_addons = [] if border_style == "hypercube_4d" else [a for a in (cfg.get("addons") or []) if a and a != "none"]
     eff_vis, eff_f, x_pat, y_pat, sd_eff, addon_state = apply_addon_physics(
         active_addons, mode, x, y, sd_blade, vis_phase, f_phase, tau, geo, addon_helpers
     )
