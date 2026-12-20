@@ -38,6 +38,7 @@ from cursor_config import (
     save_user_default,
 )
 from apply_cursor import apply_custom, apply_cursor_size
+from addon_fx import draw_addon_behavior_fx
 from generate_cursors import (
     _build_dismantle_ani_plan,
     _get_dpi_scale,
@@ -965,26 +966,26 @@ class CursorStudioApp(tk.Tk):
 
         self.addon_btns: dict[str, tk.Button] = {}
         addon_specs = [
-            ("quantum_gears", "Quantum Gears", "Two interlocking counter-rotating clockwork gears"),
-            ("quantum_tesseract", "Quantum Tesseract", "Wavy quantum loops + rotating 4D diamond + flares"),
-            ("astral_astrolabe", "Astral Astrolabe", "Ticked compass rings + 4 cardinal needle pointers"),
-            ("void_sigil", "Void Runic Sigil", "Rotating sacred hexagram + 6 pulsing rune nodes"),
-            ("plasma_wings", "Seraph Wings", "Layered holographic wing feathers breathing softly"),
-            ("shrine_torii", "Cursed Seal & Cuts", "3-petal seal + orbiting dismantle slash scars"),
-            ("graviton_vortex", "Graviton Vortex", "3-arm swirling logarithmic galaxy spiral"),
-            ("chrono_pendulum", "Chrono Escapement", "Mechanical clockwork ring + sweeping hand + pendulum bob"),
-            ("dna_helix", "Cyber DNA Helix", "Twin counter-phasing sinusoidal strands with base-pair rungs"),
-            ("orbital_satellites", "Orbital Satellites", "3D-tilted planetary rings with orbiting satellites"),
-            ("aurora_ribbon", "Aurora Borealis", "Undulating magnetic curtain waves with ray striations"),
-            ("lightning_tesla", "Tesla Arc Coils", "Crackling high-voltage plasma arc ring + snapping nodes"),
-            ("lotus_mandala", "Cyber Lotus", "Blooming 8-petal geometric lotus with breathing calyx"),
-            ("radar_sweep", "Sonar Sweep", "Rotating tactical radar beam with fading wedge + target blips"),
-            ("frost_crystal", "Cryo Snowflake", "Rotating 6-fold dendritic ice crystal with fractal barbs"),
-            ("phoenix_plume", "Phoenix Plume", "Swept-back fiery tail feathers with rising ember sparks"),
-            ("hex_shield", "Aegis Hex Shield", "Geodesic honeycomb energy barrier with scanning wave"),
-            ("musical_eq", "Harmonic Spectrum", "Radial 12-bar equalizer ring dancing in beat waves"),
-            ("atom_nucleus", "Quantum Atom", "3 tilted electron orbital ellipses with orbiting particles"),
-            ("eclipse_corona", "Eclipse Corona", "Occulted solar rim with pulsing corona + diamond flare"),
+            ("quantum_gears", "Quantum Gears", "Ratchets cursor ticks + heel gears & pumping connecting piston"),
+            ("quantum_tesseract", "Quantum Tesseract", "Peels out twin 4D chromatic ghost clones linked by hypercube struts"),
+            ("astral_astrolabe", "Astral Astrolabe", "Asymmetric brass/cyan sextant caliper + sighting beam from tip"),
+            ("void_sigil", "Void Runic Sigil", "Phase-blinks cursor translucent while eldritch chains tether a void tear"),
+            ("plasma_wings", "Seraph Wings", "Sculpted asymmetric Valkyrie pinions unfurling behind upper shoulder"),
+            ("shrine_torii", "Cursed Sever & Ofuda", "Shears cursor across a slash fault + floating enchanted Ofuda talismans"),
+            ("graviton_vortex", "Graviton Vortex", "Real black hole lensing warps cursor patterns + relativistic jets"),
+            ("chrono_pendulum", "Chrono Time-Rewind", "Rewinds cursor animation & mouse path backwards with golden echo wake"),
+            ("dna_helix", "Bio-Gene Conduit", "Intertwined double helix firing luminous pulses up the cursor spine"),
+            ("orbital_satellites", "Orbital Drones", "Chevron escort drones firing charge lasers into the cursor tip"),
+            ("aurora_ribbon", "Aurora Streamers", "Twin S-curve comet-tail silk ribbons streaming off wingtip & heel"),
+            ("lightning_tesla", "Tesla Electrified", "Electrifies cursor blade, tip, and motion wake with branching jagged arcs"),
+            ("lotus_mandala", "Origami Lotus Fan", "Asymmetric 5-petal spear fan blooming gracefully from back flank"),
+            ("radar_sweep", "Tactical HUD Lock", "Tip targeting brackets + oscillating side sonar telemetry gauge"),
+            ("frost_crystal", "Cryo Stasis Blade", "Freezes animation mid-cycle, grows icicle barbs & drops ice sparkles"),
+            ("phoenix_plume", "Wildfire Sheath", "Turbulent upward-licking flames engulfing blade edges + rising embers"),
+            ("hex_shield", "Aegis Hex Deflector", "Curved concave hex-armor energy shield sweeping shockwaves"),
+            ("musical_eq", "Bass & Oscilloscope", "Subwoofer beat-pumping cursor scale + slanted EQ fins & spine waveform"),
+            ("atom_nucleus", "Magnetic Dipole", "Tip-to-tail butterfly magnetic flux loops with racing quarks"),
+            ("eclipse_corona", "Solar Occultation", "Umbral eclipse shadow + prominence arches & tip diamond-ring flare"),
         ]
         addon_grid = tk.Frame(tab_addons, bg=BG_CARD)
         addon_grid.pack(fill="x", pady=(0, 6))
@@ -2251,6 +2252,21 @@ class CursorStudioApp(tk.Tk):
                     t = (now - born) / r_dur
                     if t < 1.0:
                         draw_ripple(pil_adapter, rx, ry, t, r_style, hex_to_rgb_tuple(rhex), r_max, r_op, seed_val=born)
+            active_addons = [a for a in (self.cfg.get("addons") or []) if a and a != "none"]
+            if active_addons:
+                draw_addon_behavior_fx(
+                    pil_adapter,
+                    self.trail_pts if has_trail else [],
+                    self.ripples if has_ripples else [],
+                    0.0,
+                    0.0,
+                    now,
+                    active_addons[0],
+                    hex_to_rgb_tuple(self.cfg["primary_color"]),
+                    hex_to_rgb_tuple(self.cfg["secondary_color"]),
+                    hex_to_rgb_tuple(self.cfg["core_color"]),
+                    opacity=min(t_op, 0.95),
+                )
 
             self._tk_ov_img = ImageTk.PhotoImage(overlay)
             if self._ov_item_id is None:

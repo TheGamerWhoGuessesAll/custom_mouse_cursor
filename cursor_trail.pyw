@@ -13,6 +13,7 @@ from ctypes import wintypes
 from cursor_config import CONFIG_PATH, load_config, hex_to_rgb_tuple
 from trail_effects import draw_trail
 from ripple_effects import draw_ripple
+from addon_fx import draw_addon_behavior_fx
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PID_PATH = os.path.join(BASE_DIR, "trail.pid")
@@ -536,6 +537,26 @@ def render_effects(hwnd, ripples, laser_pts, now: float, cfg: dict):
             if t >= 1.0:
                 continue
             draw_ripple(adapter, rx - left, ry - top, t, ripple_style, col_rgb, ripple_max_rad, ripple_op, seed_val=born)
+
+    # 2. Active Add-on live desktop motion & click behaviors
+    active_addons = [a for a in (cfg.get("addons") or []) if a and a != "none"]
+    if active_addons:
+        p_rgb = hex_to_rgb_tuple(cfg.get("primary_color", "#00ebff"))
+        s_rgb = hex_to_rgb_tuple(cfg.get("secondary_color", "#00ebff"))
+        c_rgb = hex_to_rgb_tuple(cfg.get("core_color", "#ffffff"))
+        draw_addon_behavior_fx(
+            adapter,
+            laser_pts if trail_style != "none" else [],
+            ripples if ripple_style != "none" else [],
+            left,
+            top,
+            now,
+            active_addons[0],
+            p_rgb,
+            s_rgb,
+            c_rgb,
+            opacity=min(trail_op, 0.95),
+        )
 
     gdiplus.GdipDeleteGraphics(gfx)
 
