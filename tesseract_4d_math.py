@@ -49,24 +49,29 @@ def _build_locked_cam(target_d: np.ndarray) -> np.ndarray:
     return np.stack([c1, c2, c3, td], axis=1) @ _BASIS_DIAG.T
 
 
-_CAM_LOCKED = _build_locked_cam(np.array([0.48, 0.48, 0.16, -0.72]))
+_CAM_LOCKED = _build_locked_cam(np.array([0.52, 0.52, 0.22, -0.64]))
 
 
 def project_tesseract_locked(
     phase: float,
     size: int,
     hx64: float = 16.0,
-    hy64: float = 16.0,
+    hy64: float = 18.0,
     px_scale_frac: float = 0.115,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Project real 4D hypercube with V0=(-1,-1,-1,-1) rigidly pinned to cursor hotspot."""
+    """Project real 4D hypercube with V0=(-1,-1,-1,-1) pinned to cursor hotspot & true W-inversion."""
     tau = 2.0 * math.pi
     t = (phase % 1.0) * tau
-    r_perp = _rot_plane(1, 2, 0.20 + 0.08 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
+    # Rotate E2<->E3 (4D W-axis cycling) + harmonic E1-E3 / E1-E2 precession -> cells actively invert through 4D W!
+    r_perp = (
+        _rot_plane(1, 2, t)
+        @ _rot_plane(0, 2, 0.36 * math.sin(t))
+        @ _rot_plane(0, 1, 0.36 * math.cos(t))
+    )
     r4 = _BASIS_DIAG @ r_perp @ _BASIS_DIAG.T
     vc = (VERTS_4D @ r4.T) @ _CAM_LOCKED.T
 
-    d4, d3 = 2.68, 4.20
+    d4, d3 = 2.75, 4.15
     w = vc[:, 3]
     sw = d4 / np.maximum(0.65, d4 - w)
     v3 = vc[:, :3] * sw[:, None]

@@ -1522,14 +1522,15 @@ class CursorStudioApp(tk.Tk):
             n_prev = 120
             self._preview_fps = 60.0
 
-        src_px = 64 if prev_px <= 48 else (96 if prev_px <= 96 else 128)
+        direct_4d = (cfg_snap.get("border_style") == "hypercube_4d")
+        src_px = prev_px if direct_4d else (64 if prev_px <= 48 else (96 if prev_px <= 96 else 128))
         if not self._preview_tk_frames:
             p0 = phase_plan[0] if phase_plan is not None else None
-            im0 = render_violent_prism_frame(src_px, 0, n_prev, mode="arrow", cfg=cfg_snap, phase_override=p0).resize(
-                (prev_px, prev_px), Image.Resampling.LANCZOS
-            )
-            if prev_px <= 64:
-                im0 = im0.filter(SHARPEN_PREVIEW)
+            im0 = render_violent_prism_frame(src_px, 0, n_prev, mode="arrow", cfg=cfg_snap, phase_override=p0)
+            if src_px != prev_px:
+                im0 = im0.resize((prev_px, prev_px), Image.Resampling.LANCZOS)
+                if prev_px <= 64:
+                    im0 = im0.filter(SHARPEN_PREVIEW)
             self._preview_frames = [im0]
             self._preview_tk_frames = [ImageTk.PhotoImage(im0)]
             self._preview_seq = None
@@ -1546,9 +1547,10 @@ class CursorStudioApp(tk.Tk):
 
                 def _r_one(idx: int) -> Image.Image:
                     p_ov = phase_plan[idx] if phase_plan is not None else None
-                    im = render_violent_prism_frame(src_px, idx, n_prev, mode="arrow", cfg=cfg_snap, phase_override=p_ov).resize(
-                        (prev_px, prev_px), Image.Resampling.LANCZOS
-                    )
+                    im = render_violent_prism_frame(src_px, idx, n_prev, mode="arrow", cfg=cfg_snap, phase_override=p_ov)
+                    if src_px == prev_px:
+                        return im
+                    im = im.resize((prev_px, prev_px), Image.Resampling.LANCZOS)
                     return im.filter(SHARPEN_PREVIEW) if prev_px <= 64 else im
 
                 with ThreadPoolExecutor(max_workers=workers) as ex:

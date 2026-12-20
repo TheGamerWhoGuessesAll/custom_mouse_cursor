@@ -37,7 +37,7 @@ def hex_to_np(hex_str: str) -> np.ndarray:
 
 def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
     if isinstance(cfg, dict) and cfg.get("border_style") == "hypercube_4d":
-        return (16, 16)
+        return (16, 18)
     return (4, 4)
 
 
@@ -1970,9 +1970,10 @@ def render_hypercube_4d_cursor(
     c_core_np: np.ndarray,
     c_body_np: np.ndarray,
 ) -> Image.Image:
-    """Render a supersampled 4D->3D->2D volumetric glass tesseract cursor (vertex-locked on pointer modes)."""
-    ss = max(128, size * 2)
+    """Render a 4x supersampled 4D->3D->2D volumetric glass tesseract cursor (vertex-locked on pointer modes)."""
+    ss = max(160, size * 4)
     sf = ss / 64.0
+    thickness_boost = 1.18 if size <= 48 else 1.0
     c_near = _np_to_rgb(c_near_np)
     c_far = _np_to_rgb(c_far_np)
     c_core = _np_to_rgb(c_core_np)
@@ -1988,7 +1989,7 @@ def render_hypercube_4d_cursor(
         tip_idx = -1
     else:
         p_off = 0.08 if mode == "hand" else 0.0
-        pts, z3, w = project_tesseract_locked((phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.115)
+        pts, z3, w = project_tesseract_locked((phase + p_off) % 1.0, ss, hx64=16.0, hy64=18.0, px_scale_frac=0.115)
         depth = 0.58 * w + 0.42 * z3
         tip_idx = 0
 
@@ -2029,14 +2030,14 @@ def render_hypercube_4d_cursor(
         w0, w1 = w[i], w[j]
         dm_edge = 0.5 * (d0 + d1)
         u_edge = max(0.0, min(1.0, (dm_edge + 1.45) / 2.9))
-        ew_base = max(1, int(round((1.05 + 1.35 * u_edge) * sf)))
+        ew_base = max(1, int(round((1.05 + 1.25 * u_edge) * sf * thickness_boost)))
 
         ov = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
         od = ImageDraw.Draw(ov)
         od.line(
             [(float(p0[0]), float(p0[1])), (float(p1[0]), float(p1[1]))],
-            fill=(4, 9, 24, int(115 + 115 * u_edge)),
-            width=ew_base + max(1, int(round(1.25 * sf))),
+            fill=(4, 9, 24, int(125 + 115 * u_edge)),
+            width=ew_base + max(2, int(round(1.3 * sf))),
         )
         for s in range(n_sub):
             t0 = s / n_sub
@@ -2048,12 +2049,12 @@ def render_hypercube_4d_cursor(
             wu = max(0.0, min(1.0, (wm + 1.2) / 2.4))
             qa = (float(p0[0] * (1.0 - t0) + p1[0] * t0), float(p0[1] * (1.0 - t0) + p1[1] * t0))
             qb = (float(p0[0] * (1.0 - t1) + p1[0] * t1), float(p0[1] * (1.0 - t1) + p1[1] * t1))
-            ew = max(1, int(round((1.0 + 1.4 * u) * sf)))
+            ew = max(1, int(round((0.95 + 1.25 * u) * sf * thickness_boost)))
             sp_h = max(0.0, u - 0.58) * 1.85
             cr = int(c_far[0] * (1.0 - wu) + c_near[0] * wu + c_core[0] * sp_h * 0.55)
             cg = int(c_far[1] * (1.0 - wu) + c_near[1] * wu + c_core[1] * sp_h * 0.55)
             cb = int(c_far[2] * (1.0 - wu) + c_near[2] * wu + c_core[2] * sp_h * 0.55)
-            od.line([qa, qb], fill=(min(255, cr), min(255, cg), min(255, cb), int(155 + 100 * u)), width=ew)
+            od.line([qa, qb], fill=(min(255, cr), min(255, cg), min(255, cb), int(165 + 90 * u)), width=ew)
         img.alpha_composite(ov)
 
     # 4. Crisp 16-vertex node spheres + precision star point at pointer tip V0
@@ -2063,12 +2064,12 @@ def render_hypercube_4d_cursor(
         u = max(0.0, min(1.0, (depth[k] + 1.45) / 2.9))
         vx, vy = float(pts[k, 0]), float(pts[k, 1])
         if k == tip_idx:
-            vr_tip = 2.4 * sf
+            vr_tip = (2.35 if size >= 48 else 2.65) * sf
             vd.ellipse([vx - vr_tip * 1.45, vy - vr_tip * 1.45, vx + vr_tip * 1.45, vy + vr_tip * 1.45], fill=(4, 12, 32, 248))
             vd.ellipse([vx - vr_tip, vy - vr_tip, vx + vr_tip, vy + vr_tip], fill=(c_near[0], c_near[1], c_near[2], 255))
             vd.ellipse([vx - vr_tip * 0.52, vy - vr_tip * 0.52, vx + vr_tip * 0.52, vy + vr_tip * 0.52], fill=(255, 255, 255, 255))
         else:
-            vr = (0.85 + 0.92 * u) * sf
+            vr = (0.65 + 0.72 * u) * sf
             vr_c = (
                 min(255, int(c_far[0] * (1.0 - u) + c_core[0] * u)),
                 min(255, int(c_far[1] * (1.0 - u) + c_core[1] * u)),
@@ -2540,7 +2541,8 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
 
         target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
         ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
-        render_px = 64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256))
+        direct_4d = (cfg.get("border_style") == "hypercube_4d") and (mode in ("arrow", "hand", "help", "busy"))
+        render_px = ani_px if direct_4d else (64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256)))
         shx = max(0, min(ani_px - 1, round(hx * ani_px / 64.0)))
         shy = max(0, min(ani_px - 1, round(hy * ani_px / 64.0)))
 
@@ -2616,7 +2618,8 @@ def build_chrono_anomaly_arrows(cfg: dict, cancel_cb=None):
     os.makedirs(chrono_dir, exist_ok=True)
     target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
     ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
-    render_px = 64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256))
+    direct_4d = (cfg.get("border_style") == "hypercube_4d")
+    render_px = ani_px if direct_4d else (64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256)))
     hx, hy = get_pointer_hotspot(cfg)
     shx = max(0, min(ani_px - 1, round(hx * ani_px / 64.0)))
     shy = max(0, min(ani_px - 1, round(hy * ani_px / 64.0)))
