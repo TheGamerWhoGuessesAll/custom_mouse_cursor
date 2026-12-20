@@ -12,63 +12,66 @@ import random
 
 CHRONO_ANOMALIES = ("rewind", "overdrive", "dilate")
 CHRONO_DURATIONS = {
-    "rewind": 2.8,
-    "overdrive": 3.2,
-    "dilate": 3.0,
+    "rewind": 4.0,
+    "overdrive": 4.0,
+    "dilate": 4.0,
 }
 
 
 class ChronoweaveScheduler:
-    """Manages 3 unpredictable time anomalies, each procing on an independent 20-30s timer."""
+    """Fires 1 of 3 unpredictable time anomalies every 20-30s (strict cooldown between procs)."""
 
     def __init__(self, now: float | None = None):
-        self.next_at: dict[str, float] = {}
+        self.next_proc_at: float = 0.0
+        self.bag: list[str] = []
+        self.last_chosen: str = ""
         self.active_mode: str = "normal"
         self.active_start: float = 0.0
         self.active_until: float = 0.0
         if now is not None:
             self.reset(now)
 
+    def _draw_next_anomaly(self) -> str:
+        if not self.bag:
+            self.bag = list(CHRONO_ANOMALIES)
+            random.shuffle(self.bag)
+            if self.bag and self.bag[-1] == self.last_chosen and len(self.bag) > 1:
+                self.bag[0], self.bag[-1] = self.bag[-1], self.bag[0]
+        choice = self.bag.pop()
+        self.last_chosen = choice
+        return choice
+
     def reset(self, now: float):
         self.active_mode = "normal"
         self.active_start = 0.0
         self.active_until = 0.0
-        self.next_at = {
-            m: now + random.uniform(20.0, 30.0)
-            for m in CHRONO_ANOMALIES
-        }
+        self.bag = []
+        self.last_chosen = ""
+        self.next_proc_at = now + random.uniform(20.0, 30.0)
 
     def update(self, now: float) -> tuple[str, bool, float]:
         """Advance scheduler -> returns (mode, changed_this_tick, progress_0_to_1)."""
-        if not self.next_at:
+        if self.next_proc_at <= 0.0 and self.active_mode == "normal":
             self.reset(now)
 
-        changed = False
         if self.active_mode != "normal":
             if now >= self.active_until:
                 self.active_mode = "normal"
-                changed = True
-            else:
-                dur = max(0.1, self.active_until - self.active_start)
-                return self.active_mode, False, min(1.0, max(0.0, (now - self.active_start) / dur))
+                # Full 20-30s calm window AFTER previous anomaly finishes!
+                self.next_proc_at = now + random.uniform(20.0, 30.0)
+                return "normal", True, 0.0
+            dur = max(0.1, self.active_until - self.active_start)
+            return self.active_mode, False, min(1.0, max(0.0, (now - self.active_start) / dur))
 
-        # Check earliest expired anomaly timer
-        due = [(t, m) for m, t in self.next_at.items() if now >= t]
-        if due:
-            due.sort(key=lambda pair: pair[0])
-            _, chosen = due[0]
+        if now >= self.next_proc_at:
+            chosen = self._draw_next_anomaly()
             dur = CHRONO_DURATIONS[chosen]
             self.active_mode = chosen
             self.active_start = now
             self.active_until = now + dur
-            self.next_at[chosen] = self.active_until + random.uniform(20.0, 30.0)
-            # Stagger any other already-due anomaly cleanly past this proc
-            for other in CHRONO_ANOMALIES:
-                if other != chosen and self.next_at[other] <= self.active_until + 0.8:
-                    self.next_at[other] = self.active_until + random.uniform(1.0, 3.0)
-            return self.active_mode, True, 0.0
+            return chosen, True, 0.0
 
-        return "normal", changed, 0.0
+        return "normal", False, 0.0
 
 
 def _hash_f(idx: int, seed: float = 0.0) -> float:
@@ -111,47 +114,55 @@ def draw_addon_behavior_fx(
     ice = _mix(core_rgb, (140, 225, 255), 0.55)
     ember = _mix(primary_rgb, (255, 130, 35), 0.55)
 
-    # 0. Active Chronoweave anomaly overlay (even if mouse is hovered steady!)
+    # 0. Active Chronoweave anomaly overlay — each of the 3 modes has a totally unique visual language!
     if addon_id == "chrono_pendulum" and chrono_mode != "normal" and cursor_pos is not None:
         cx_w, cy_w = cursor_pos[0] - ox, cursor_pos[1] - oy
         env = math.sin(math.pi * max(0.0, min(1.0, chrono_progress)))
         if chrono_mode == "rewind":
-            a_r = int(200 * opacity * max(0.25, env))
-            rad = 18.0 + 6.0 * (1.0 - chrono_progress)
-            adapter.circle(cx_w, cy_w, rad, gold[0], gold[1], gold[2], a_r, fill=False, width=1.6)
-            ha = -now * 14.0
-            adapter.line(cx_w, cy_w, cx_w + math.cos(ha) * (rad - 2.0), cy_w + math.sin(ha) * (rad - 2.0), core_rgb[0], core_rgb[1], core_rgb[2], a_r, width=1.5)
-            # Replay recent cursor coordinates backwards!
+            # WARM GOLD: Double `<<` rewind chevrons + reverse-time breadcrumb tracer along mouse history
+            a_r = int(225 * opacity * max(0.35, env))
+            for shift_x in (-6.0, 5.0):
+                px = cx_w + 26.0 + shift_x
+                py = cy_w - 8.0
+                adapter.line(px - 6.0, py, px + 1.0, py - 5.5, gold[0], gold[1], gold[2], a_r, width=2.2)
+                adapter.line(px - 6.0, py, px + 1.0, py + 5.5, gold[0], gold[1], gold[2], a_r, width=2.2)
             hist = chrono_history if (chrono_history and len(chrono_history) >= 2) else pts
             if len(hist) >= 2:
                 n_h = len(hist)
-                # Trace backward through history cleanly over chrono_progress
                 f_idx = (1.0 - chrono_progress) * (n_h - 1)
                 i0 = max(0, min(n_h - 2, int(f_idx)))
                 frac = f_idx - i0
                 gx = (hist[i0][0] * (1.0 - frac) + hist[i0 + 1][0] * frac) - ox
                 gy = (hist[i0][1] * (1.0 - frac) + hist[i0 + 1][1] * frac) - oy
-                adapter.circle(gx, gy, 5.5, gold[0], gold[1], gold[2], a_r, fill=False, width=1.5)
-                adapter.circle(gx, gy, 2.5, core_rgb[0], core_rgb[1], core_rgb[2], a_r, fill=True)
-                for k in range(max(0, i0), min(n_h - 1, i0 + 8)):
+                adapter.circle(gx, gy, 7.5, gold[0], gold[1], gold[2], a_r, fill=False, width=2.0)
+                adapter.circle(gx, gy, 3.0, core_rgb[0], core_rgb[1], core_rgb[2], a_r, fill=True)
+                for k in range(max(0, i0), min(n_h - 1, i0 + 12)):
                     ax, ay = hist[k][0] - ox, hist[k][1] - oy
                     bx, by = hist[k + 1][0] - ox, hist[k + 1][1] - oy
-                    adapter.line(ax, ay, bx, by, gold[0], gold[1], gold[2], int(a_r * 0.55), width=1.4)
+                    adapter.line(ax, ay, bx, by, gold[0], gold[1], gold[2], int(a_r * 0.65), width=2.0)
         elif chrono_mode == "overdrive":
-            a_o = int(210 * opacity * max(0.3, env))
-            for k in range(3):
-                ang = now * 16.0 + k * (math.pi * 2.0 / 3.0)
-                sx = cx_w + math.cos(ang) * 16.0
-                sy = cy_w + math.sin(ang) * 16.0
-                tx = cx_w + math.cos(ang - 0.55) * 19.0
-                ty = cy_w + math.sin(ang - 0.55) * 19.0
-                adapter.line(tx, ty, sx, sy, gold[0], gold[1], gold[2], a_o, width=2.0)
-                adapter.circle(sx, sy, 2.2, core_rgb[0], core_rgb[1], core_rgb[2], a_o, fill=True)
+            # ELECTRIC RED-WHITE-GOLD: Radial Mach speed spikes bursting rapidly outward (`10` rays, NO rings)
+            a_o = int(230 * opacity * max(0.4, env))
+            hot = (255, 72, 95)
+            tick = int(now * 28.0)
+            for k in range(10):
+                ang = _hash_f(k + tick, 4.1) * math.pi * 2.0
+                r0 = 12.0 + 4.0 * _hash_f(k, 1.9)
+                r1 = 26.0 + 14.0 * _hash_f(k + tick, 7.3)
+                adapter.line(cx_w + math.cos(ang) * r0, cy_w + math.sin(ang) * r0, cx_w + math.cos(ang) * r1, cy_w + math.sin(ang) * r1, hot[0], hot[1], hot[2], a_o, width=2.1)
+                adapter.line(cx_w + math.cos(ang) * (r0 + 2.0), cy_w + math.sin(ang) * (r0 + 2.0), cx_w + math.cos(ang) * (r1 * 0.8), cy_w + math.sin(ang) * (r1 * 0.8), core_rgb[0], core_rgb[1], core_rgb[2], a_o, width=1.1)
         elif chrono_mode == "dilate":
-            a_d = int(175 * opacity * max(0.25, env))
-            rad = 26.0 - 10.0 * math.sin(math.pi * chrono_progress)
-            adapter.circle(cx_w, cy_w, rad, dilate_rgb[0], dilate_rgb[1], dilate_rgb[2], a_d, fill=False, width=1.8)
-            adapter.circle(cx_w, cy_w, rad * 0.65, core_rgb[0], core_rgb[1], core_rgb[2], int(a_d * 0.55), fill=False, width=1.0)
+            # VIOLET-ICE STASIS: Clean hexagonal stasis prison + `||` Pause monolith bars beside cursor
+            a_d = int(215 * opacity * max(0.35, env))
+            violet = (165, 110, 255)
+            rad = 28.0 - 4.0 * math.sin(math.pi * chrono_progress)
+            h_pts = [(cx_w + math.cos(i * math.pi / 3.0) * rad, cy_w + math.sin(i * math.pi / 3.0) * rad) for i in range(6)]
+            for i in range(6):
+                p0, p1 = h_pts[i], h_pts[(i + 1) % 6]
+                adapter.line(p0[0], p0[1], p1[0], p1[1], violet[0], violet[1], violet[2], a_d, width=1.9)
+            # Bold `||` pause bars floating next to pointer
+            for bx in (cx_w + 22.0, cx_w + 28.0):
+                adapter.line(bx, cy_w - 8.0, bx, cy_w + 6.0, dilate_rgb[0], dilate_rgb[1], dilate_rgb[2], a_d, width=3.0)
 
     # 1. Motion-driven behaviors (when >=2 recent pointer points exist)
     n_pts = len(pts)
@@ -164,20 +175,13 @@ def draw_addon_behavior_fx(
         head_fresh = max(0.0, min(1.0, 1.0 - (now - ht) * 3.5))
 
         if addon_id == "chrono_pendulum":
-            # Reverse-time rewind tracer racing BACKWARD along your cursor path!
-            cycle = (now * 1.15) % 1.0
-            # Sweep index backward n_pts-1 -> 0
-            f_idx = (1.0 - cycle) * (n_pts - 1)
-            i0 = max(0, min(n_pts - 2, int(f_idx)))
-            frac = f_idx - i0
-            rx = (pts[i0][0] * (1.0 - frac) + pts[i0 + 1][0] * frac) - ox
-            ry = (pts[i0][1] * (1.0 - frac) + pts[i0 + 1][1] * frac) - oy
-            alpha = int(205 * opacity * head_fresh)
-            adapter.circle(rx, ry, 5.5, gold[0], gold[1], gold[2], alpha, fill=False, width=1.6)
-            adapter.circle(rx, ry, 2.2, core_rgb[0], core_rgb[1], core_rgb[2], min(255, alpha + 30), fill=True)
-            # Counterclockwise ticking vector at tracer
-            ha = -now * 9.0
-            adapter.line(rx, ry, rx + math.cos(ha) * 7.0, ry + math.sin(ha) * 7.0, gold[0], gold[1], gold[2], alpha, width=1.4)
+            # Keep baseline motion minimal (clean tick ticks), reserving dramatic FX strictly for each anomaly!
+            if chrono_mode == "normal":
+                for idx in range(max(0, n_pts - 6), n_pts, 2):
+                    tx, ty, tt = pts[idx][0] - ox, pts[idx][1] - oy, pts[idx][2]
+                    a = int(145 * opacity * max(0.0, 1.0 - (now - tt) * 3.2))
+                    if a >= 8:
+                        adapter.line(tx - 3.0, ty - 3.0, tx + 3.0, ty + 3.0, secondary_rgb[0], secondary_rgb[1], secondary_rgb[2], a, width=1.3)
 
         elif addon_id == "lightning_tesla":
             # High-voltage branching static arcs snapping along & off moving trail segments!

@@ -450,50 +450,77 @@ def render_addon_under(
         canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.009, d_jet)) * 0.68 * border_fade)
 
     elif addon_id == "chrono_pendulum":
-        # Chronoweave: normal forward clockwork, OR rewind / overdrive / dilate anomaly silhouettes!
+        # Radically distinct geometry & color per Chronoweave state!
         cmode = state.get("chrono_mode", "normal")
         t_cur = state.get("t_cur", phase)
-        c_gold = np.clip(c_core * 0.45 + np.array([1.00, 0.82, 0.25], dtype=np.float32) * 0.55, 0.0, 1.0)
-        c_dilate = np.array([0.45, 0.78, 1.00], dtype=np.float32)
+        c_gold = np.clip(c_core * 0.35 + np.array([1.00, 0.80, 0.18], dtype=np.float32) * 0.65, 0.0, 1.0)
+        c_hot = np.clip(c_core * 0.35 + np.array([1.00, 0.25, 0.38], dtype=np.float32) * 0.65, 0.0, 1.0)
+        c_dilate = np.array([0.48, 0.72, 1.00], dtype=np.float32)
 
         if cmode == "rewind":
-            g_off = 0.058 + 0.014 * math.sin(phase * tau * 2.0)
-            sd_echo = sd_polygon(x - g_off, y - g_off * 0.75, verts)
-            echo_edge = (1.0 - smoothstep(0.003, 0.012, np.abs(sd_echo))) * out_mask
-            canvas = additive_glow(canvas, c_gold, echo_edge * 0.92 * border_fade)
-        elif cmode == "overdrive":
-            # Dual rapid velocity afterimages jittering off the blade
-            j1 = 0.038 * math.sin(phase * tau * 6.0)
-            sd_echo = sd_polygon(x - 0.045 - abs(j1), y - 0.025, verts)
-            echo_edge = (1.0 - smoothstep(0.003, 0.011, np.abs(sd_echo))) * out_mask
-            canvas = additive_glow(canvas, c_gold, echo_edge * 0.90 * border_fade)
-        elif cmode == "dilate":
-            # Slow-mo temporal bubble enclosing cursor flank
-            bubble = (1.0 - smoothstep(0.003, 0.012, np.abs(sd_blade - 0.055))) * out_mask
-            canvas = alpha_over(canvas, obsidian, bubble * 0.65 * border_fade)
-            canvas = additive_glow(canvas, c_dilate, bubble * 0.90 * border_fade)
+            # Twin warm-gold ghost cursor frames staggered behind blade + bold `<<` rewind chevrons!
+            for g_off, ga in [(0.062, 0.90), (0.118, 0.55)]:
+                sd_echo = sd_polygon(x - g_off, y - g_off * 0.65, verts)
+                echo_edge = (1.0 - smoothstep(0.003, 0.012, np.abs(sd_echo))) * out_mask
+                canvas = additive_glow(canvas, c_gold, echo_edge * ga * border_fade)
+            for cx_k in (0.64, 0.74):
+                cy_k = 0.34
+                d_c1 = sd_segment(x, y, cx_k - 0.055, cy_k, cx_k + 0.015, cy_k - 0.055)
+                d_c2 = sd_segment(x, y, cx_k - 0.055, cy_k, cx_k + 0.015, cy_k + 0.055)
+                d_chev = np.where(out_mask, np.minimum(d_c1, d_c2), 1e9)
+                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_chev)) * 0.92 * border_fade)
+                canvas = additive_glow(canvas, c_gold, (1.0 - smoothstep(0.002, 0.008, d_chev)) * 0.98 * border_fade)
 
-        # Crisp heel chronometer gauge & hand (forward clockwise, backward on rewind, fast on overdrive, creeping on dilate)
-        cx_h, cy_h = 0.64, 0.58
-        dx_c, dy_c = x - cx_h, y - cy_h
-        rc = np.sqrt(dx_c * dx_c + dy_c * dy_c) + 1e-8
-        ac = np.arctan2(dy_c, dx_c)
-        d_dial = np.where(out_mask, np.abs(rc - 0.16), 1e9)
-        ticks = np.abs(np.sin(6.0 * ac))
-        d_tick = np.where(out_mask & (rc > 0.13) & (rc < 0.17), ticks * 0.04, 1e9)
-        h_ang = t_cur * tau - math.pi * 0.5
-        hx_c, hy_c = cx_h + math.cos(h_ang) * 0.145, cy_h + math.sin(h_ang) * 0.145
-        d_hand = np.where(out_mask, sd_segment(x, y, cx_h, cy_h, hx_c, hy_c), 1e9)
-        # Counter-swinging mini pendulum bob below dial
-        p_sw = 0.45 * math.sin(t_cur * tau)
-        px_p, py_p = cx_h + math.sin(p_sw) * 0.21, cy_h + math.cos(p_sw) * 0.21
-        d_bob = np.where(out_mask, np.sqrt((x - px_p) ** 2 + (y - py_p) ** 2), 1e9)
-        d_all = np.minimum(d_dial, np.minimum(d_tick, np.minimum(d_hand, d_bob - 0.020)))
-        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_all)) * 0.92 * border_fade)
-        dial_col = c_gold if cmode in ("rewind", "overdrive") else (c_dilate if cmode == "dilate" else c_outline)
-        canvas = additive_glow(canvas, dial_col, (1.0 - smoothstep(0.003, 0.009, d_dial)) * 0.95 * border_fade)
-        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.008, d_hand)) * 0.98 * border_fade)
-        canvas = additive_glow(canvas, dial_col, np.exp(-((d_bob / 0.022) ** 2)) * 0.95 * border_fade)
+        elif cmode == "overdrive":
+            # Vibrating speed-blur ghost + 4 supersonic Mach speed spikes shooting off tip/wings!
+            j = 0.030 * math.sin(phase * tau * 6.0)
+            sd_blur = sd_polygon(x - 0.045 - abs(j), y + j * 0.5, verts)
+            canvas = additive_glow(canvas, c_hot, (1.0 - smoothstep(0.003, 0.012, np.abs(sd_blur))) * out_mask * 0.92 * border_fade)
+            for ax, ay, bx, by in [
+                (0.14, 0.14, 0.52, 0.08),
+                (0.45, 0.34, 0.88, 0.28),
+                (0.56, 0.45, 0.92, 0.44),
+                (0.46, 0.76, 0.86, 0.72),
+            ]:
+                d_sp = np.where(out_mask, sd_segment(x, y, ax, ay, bx, by), 1e9)
+                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_sp)) * 0.90 * border_fade)
+                canvas = additive_glow(canvas, c_hot, (1.0 - smoothstep(0.002, 0.009, d_sp)) * 0.98 * border_fade)
+
+        elif cmode == "dilate":
+            # Frozen violet-blue hexagonal temporal stasis cage + twin floating `||` PAUSE bars!
+            cx_d, cy_d = 0.42, 0.44
+            dx_d, dy_d = x - cx_d, y - cy_d
+            rd = np.sqrt(dx_d * dx_d + dy_d * dy_d) + 1e-8
+            ad = np.arctan2(dy_d, dx_d)
+            hex_r = 0.34 / np.maximum(0.6, np.cos((ad % (tau / 6.0)) - (tau / 12.0)))
+            d_hex = np.where(out_mask, np.abs(rd - hex_r * 0.88), 1e9)
+            d_p1 = np.where(out_mask, _rotated_box_sd(x, y, 0.68, 0.38, 0.0, 0.018, 0.078), 1e9)
+            d_p2 = np.where(out_mask, _rotated_box_sd(x, y, 0.76, 0.38, 0.0, 0.018, 0.078), 1e9)
+            d_cage = np.minimum(d_hex, np.minimum(d_p1, d_p2))
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.016, d_cage)) * 0.92 * border_fade)
+            canvas = additive_glow(canvas, c_dilate, (1.0 - smoothstep(0.002, 0.009, d_cage)) * 0.96 * border_fade)
+            canvas = additive_glow(canvas, c_core, (np.minimum(d_p1, d_p2) < 0.002).astype(np.float32) * 0.85 * border_fade)
+
+        else:
+            # Normal smooth heel chronometer gauge & pendulum bob
+            cx_h, cy_h = 0.64, 0.58
+            dx_c, dy_c = x - cx_h, y - cy_h
+            rc = np.sqrt(dx_c * dx_c + dy_c * dy_c) + 1e-8
+            ac = np.arctan2(dy_c, dx_c)
+            d_dial = np.where(out_mask, np.abs(rc - 0.16), 1e9)
+            ticks = np.abs(np.sin(6.0 * ac))
+            d_tick = np.where(out_mask & (rc > 0.13) & (rc < 0.17), ticks * 0.04, 1e9)
+            h_ang = t_cur * tau - math.pi * 0.5
+            hx_c, hy_c = cx_h + math.cos(h_ang) * 0.145, cy_h + math.sin(h_ang) * 0.145
+            d_hand = np.where(out_mask, sd_segment(x, y, cx_h, cy_h, hx_c, hy_c), 1e9)
+            p_sw = 0.45 * math.sin(t_cur * tau)
+            px_p, py_p = cx_h + math.sin(p_sw) * 0.21, cy_h + math.cos(p_sw) * 0.21
+            d_bob = np.where(out_mask, np.sqrt((x - px_p) ** 2 + (y - py_p) ** 2), 1e9)
+            d_all = np.minimum(d_dial, np.minimum(d_tick, np.minimum(d_hand, d_bob - 0.020)))
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_all)) * 0.92 * border_fade)
+            canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, d_dial)) * 0.95 * border_fade)
+            canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.008, d_hand)) * 0.98 * border_fade)
+            canvas = additive_glow(canvas, c_outline, np.exp(-((d_bob / 0.022) ** 2)) * 0.95 * border_fade)
 
     elif addon_id == "dna_helix":
         # Intertwined bio-conduit helix along the cursor flank firing rungs toward blade

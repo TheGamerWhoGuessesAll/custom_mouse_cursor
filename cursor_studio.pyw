@@ -525,6 +525,9 @@ class CursorStudioApp(tk.Tk):
         self._chrono_sched = ChronoweaveScheduler(self._last_anim_t)
         self._chrono_history: list[list[float]] = []
         self._last_chrono_mode = "normal"
+        self._chrono_preview_tk: dict[str, list[ImageTk.PhotoImage]] = {}
+        self._ready_chrono_previews = None
+        self._last_sprite_key = None
         self._bg_cache_size = (0, 0)
         self._bg_cache_img: Image.Image | None = None
         self._bg_tk_img: ImageTk.PhotoImage | None = None
@@ -1517,6 +1520,27 @@ class CursorStudioApp(tk.Tk):
                 if token != self._preview_gen_token or self._closed:
                     return
                 self._ready_preview = (token, [first_im] + rest, seq_plan)
+
+                if "chrono_pendulum" in (cfg_snap.get("addons") or []):
+                    chrono_variants: dict[str, list[Image.Image]] = {}
+                    for cm in ("rewind", "overdrive", "dilate"):
+                        if token != self._preview_gen_token or self._closed:
+                            return
+                        cv = dict(cfg_snap)
+                        cv["_chrono_mode"] = cm
+
+                        def _rcm(idx: int, c_cfg=cv) -> Image.Image:
+                            im = render_violent_prism_frame(src_px, idx, 18, mode="arrow", cfg=c_cfg).resize(
+                                (prev_px, prev_px), Image.Resampling.LANCZOS
+                            )
+                            return im.filter(SHARPEN_PREVIEW) if prev_px <= 64 else im
+
+                        with ThreadPoolExecutor(max_workers=workers) as ex_c:
+                            chrono_variants[cm] = list(ex_c.map(_rcm, range(18)))
+                    if token == self._preview_gen_token and not self._closed:
+                        self._ready_chrono_previews = (token, chrono_variants)
+                else:
+                    self._ready_chrono_previews = (token, {})
             except Exception:
                 pass
 
@@ -2237,6 +2261,17 @@ class CursorStudioApp(tk.Tk):
                         self._last_cur_idx = -1
                         self._pending_tk_queue = None
 
+            c_pending = self._ready_chrono_previews
+            if c_pending is not None:
+                self._ready_chrono_previews = None
+                c_tok, c_map = c_pending
+                if c_tok == self._preview_gen_token and not self._closed:
+                    self._chrono_preview_tk = {
+                        cm: [ImageTk.PhotoImage(im) for im in imgs]
+                        for cm, imgs in c_map.items()
+                    }
+                    self._last_sprite_key = None
+
             self._animate_preview_step()
         except Exception:
             pass
@@ -2367,26 +2402,36 @@ class CursorStudioApp(tk.Tk):
         # 3. Direct native-pixel Tk sprite blit using continuous phase accumulator (zero teleport on speed changes!)
         if self._preview_tk_frames:
             fps = getattr(self, "_preview_fps", 30.0)
-            seq_len = len(self._preview_seq) if self._preview_seq is not None else len(self._preview_tk_frames)
-            self._preview_step_pos = (self._preview_step_pos + dt * fps * speed_mult) % max(1, seq_len)
-            step_i = int(self._preview_step_pos) % max(1, seq_len)
-            if self._preview_seq is not None:
-                f_idx = self._preview_seq[step_i]
+            use_var = chrono_on and chrono_mode != "normal" and bool(self._chrono_preview_tk.get(chrono_mode))
+            if use_var:
+                frames_src = self._chrono_preview_tk[chrono_mode]
+                v_fps = {"rewind": 24.0, "overdrive": 42.0, "dilate": 8.0}.get(chrono_mode, fps)
+                self._preview_step_pos = (self._preview_step_pos + dt * v_fps) % max(1, len(frames_src))
+                f_idx = int(self._preview_step_pos) % len(frames_src)
+                sp_key = (chrono_mode, f_idx)
             else:
-                f_idx = step_i % len(self._preview_tk_frames)
-            if f_idx >= len(self._preview_tk_frames):
-                f_idx = 0
+                frames_src = self._preview_tk_frames
+                seq_len = len(self._preview_seq) if self._preview_seq is not None else len(frames_src)
+                self._preview_step_pos = (self._preview_step_pos + dt * fps * speed_mult) % max(1, seq_len)
+                step_i = int(self._preview_step_pos) % max(1, seq_len)
+                f_idx = self._preview_seq[step_i] if self._preview_seq is not None else (step_i % len(frames_src))
+                if f_idx >= len(frames_src):
+                    f_idx = 0
+                sp_key = ("normal", f_idx)
+
             hx, hy = self._preview_hotspot
             px = int(round(self.mouse_x)) - hx
             py = int(round(self.mouse_y)) - hy
             if self._cur_item_id is None:
-                self._cur_item_id = self.canvas.create_image(px, py, anchor="nw", image=self._preview_tk_frames[f_idx])
+                self._cur_item_id = self.canvas.create_image(px, py, anchor="nw", image=frames_src[f_idx])
                 self._last_cur_idx = f_idx
+                self._last_sprite_key = sp_key
                 self._last_cur_pos = (px, py)
             else:
-                if f_idx != self._last_cur_idx:
-                    self.canvas.itemconfigure(self._cur_item_id, image=self._preview_tk_frames[f_idx])
+                if sp_key != self._last_sprite_key:
+                    self.canvas.itemconfigure(self._cur_item_id, image=frames_src[f_idx])
                     self._last_cur_idx = f_idx
+                    self._last_sprite_key = sp_key
                 if (px, py) != self._last_cur_pos:
                     self.canvas.coords(self._cur_item_id, px, py)
                     self._last_cur_pos = (px, py)
