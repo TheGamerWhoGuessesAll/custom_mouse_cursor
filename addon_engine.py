@@ -101,26 +101,22 @@ def apply_addon_physics(
             t_cur = (1.0 - vis_phase) % 1.0
             eff_vis = t_cur
             eff_f = t_cur if abs(eff_f - vis_phase) < 1e-4 else (t_cur * 2.0) % 1.0
-            state.update({"chrono_mode": cmode, "t_cur": t_cur, "rewind_amt": 1.0, "stasis_glow": 0.4})
         elif cmode == "overdrive":
-            t_cur = (vis_phase * 3.0) % 1.0
+            t_cur = (vis_phase * 2.0) % 1.0
             eff_vis = t_cur
-            eff_f = (eff_f * 3.0) % 1.0
-            state.update({"chrono_mode": cmode, "t_cur": t_cur, "overdrive_amt": 1.0})
+            eff_f = (eff_f * 2.0) % 1.0
         elif cmode == "dilate":
-            # Stretched temporal bullet-time (moves 1/4th normal pace cleanly)
-            t_cur = 0.25 * vis_phase
+            # Full continuous [0, 1) loop with slowed frame-rate pacing (zero loop snap!)
+            t_cur = vis_phase
             eff_vis = t_cur
-            eff_f = 0.25 * f_phase
-            state.update({"chrono_mode": cmode, "t_cur": t_cur, "dilate_amt": 1.0})
         else:
-            # Smooth baseline clockwork weave with subtle escapement tick cadence
             s = vis_phase * 8.0
             idx = int(math.floor(s))
             t_tick = (idx + _smooth_scalar(0.0, 0.55, s - idx)) / 8.0
             eff_vis = t_tick % 1.0
-            eff_f = eff_vis if abs(eff_f - vis_phase) < 1e-4 else ((eff_vis * 3.0) % 1.0)
-            state.update({"chrono_mode": "normal", "t_cur": vis_phase, "rewind_amt": 0.0, "stasis_glow": 0.0})
+            eff_f = eff_vis if abs(eff_f - vis_phase) < 1e-4 else ((eff_vis * 2.0) % 1.0)
+            t_cur = eff_vis
+        state.update({"chrono_mode": cmode, "t_cur": t_cur})
 
     elif addon_id == "frost_crystal":
         # Freeze time completely between p in [0.30, 0.60], advancing faster outside
@@ -251,15 +247,14 @@ def apply_addon_body_mod(body_rgb, body_alpha, state: dict, c_outline, c_pattern
     elif addon_id == "chrono_pendulum":
         cmode = state.get("chrono_mode", "normal")
         if cmode == "rewind":
-            c_g = np.array([1.00, 0.80, 0.24], dtype=np.float32)
-            body_rgb = np.clip(body_rgb * 0.78 + c_g * 0.28, 0.0, 1.0)
+            c_g = np.array([1.00, 0.82, 0.30], dtype=np.float32)
+            body_rgb = np.clip(body_rgb * 0.86 + c_g * 0.14, 0.0, 1.0)
         elif cmode == "overdrive":
-            c_o = np.clip(c_core * 0.6 + np.array([1.00, 0.92, 0.45], dtype=np.float32) * 0.4, 0.0, 1.0)
-            body_rgb = np.clip(body_rgb + c_o * 0.22, 0.0, 1.0)
+            body_rgb = np.clip(body_rgb + c_core * 0.10, 0.0, 1.0)
         elif cmode == "dilate":
-            c_d = np.array([0.40, 0.65, 1.00], dtype=np.float32)
-            body_rgb = body_rgb * 0.72 + c_d * 0.24
-            body_alpha = body_alpha * 0.86
+            c_d = np.array([0.52, 0.82, 1.00], dtype=np.float32)
+            body_rgb = body_rgb * 0.82 + c_d * 0.18
+            body_alpha = body_alpha * 0.90
     return body_rgb, body_alpha
 
 
@@ -450,77 +445,116 @@ def render_addon_under(
         canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.009, d_jet)) * 0.68 * border_fade)
 
     elif addon_id == "chrono_pendulum":
-        # Radically distinct geometry & color per Chronoweave state!
+        # Intricately detailed horological tourbillon clock & pendulum kept visible across ALL states
+        # so time behavior (normal / rewind / overdrive / slow-mo dilate) reads effortlessly!
         cmode = state.get("chrono_mode", "normal")
         t_cur = state.get("t_cur", phase)
-        c_gold = np.clip(c_core * 0.35 + np.array([1.00, 0.80, 0.18], dtype=np.float32) * 0.65, 0.0, 1.0)
-        c_hot = np.clip(c_core * 0.35 + np.array([1.00, 0.25, 0.38], dtype=np.float32) * 0.65, 0.0, 1.0)
-        c_dilate = np.array([0.48, 0.72, 1.00], dtype=np.float32)
+        c_gold = np.clip(c_core * 0.40 + np.array([1.00, 0.82, 0.28], dtype=np.float32) * 0.60, 0.0, 1.0)
+        c_brass = np.clip(c_outline * 0.55 + np.array([0.95, 0.74, 0.26], dtype=np.float32) * 0.45, 0.0, 1.0)
+        c_ice = np.clip(c_core * 0.45 + np.array([0.48, 0.84, 1.00], dtype=np.float32) * 0.55, 0.0, 1.0)
 
+        ring_col = c_gold if cmode in ("rewind", "overdrive") else (c_ice if cmode == "dilate" else c_brass)
+        accent_col = c_core if cmode != "dilate" else c_ice
+
+        # Subtle state silhouette cues (never obscuring the clock!)
         if cmode == "rewind":
-            # Twin warm-gold ghost cursor frames staggered behind blade + bold `<<` rewind chevrons!
-            for g_off, ga in [(0.062, 0.90), (0.118, 0.55)]:
-                sd_echo = sd_polygon(x - g_off, y - g_off * 0.65, verts)
-                echo_edge = (1.0 - smoothstep(0.003, 0.012, np.abs(sd_echo))) * out_mask
-                canvas = additive_glow(canvas, c_gold, echo_edge * ga * border_fade)
-            for cx_k in (0.64, 0.74):
-                cy_k = 0.34
-                d_c1 = sd_segment(x, y, cx_k - 0.055, cy_k, cx_k + 0.015, cy_k - 0.055)
-                d_c2 = sd_segment(x, y, cx_k - 0.055, cy_k, cx_k + 0.015, cy_k + 0.055)
-                d_chev = np.where(out_mask, np.minimum(d_c1, d_c2), 1e9)
-                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_chev)) * 0.92 * border_fade)
-                canvas = additive_glow(canvas, c_gold, (1.0 - smoothstep(0.002, 0.008, d_chev)) * 0.98 * border_fade)
+            sd_echo = sd_polygon(x - 0.052, y - 0.036, verts)
+            echo_edge = (1.0 - smoothstep(0.003, 0.011, np.abs(sd_echo))) * out_mask
+            canvas = additive_glow(canvas, c_gold, echo_edge * 0.62 * border_fade)
 
+        cx_h, cy_h = 0.64, 0.54
+        dx_c, dy_c = x - cx_h, y - cy_h
+        rc = np.sqrt(dx_c * dx_c + dy_c * dy_c) + 1e-8
+        ac = np.arctan2(dy_c, dx_c)
+
+        # 1. Sapphire dark watch dial backplate so internal gears, ticks & hands read with crisp contrast
+        dial_bg = (1.0 - smoothstep(0.195, 0.215, rc)) * out_mask
+        canvas = alpha_over(canvas, obsidian, dial_bg * 0.86 * border_fade)
+
+        # 2. Outer 24-tooth scalloped knurled bezel + smooth recessed inner chapter ring
+        r_bezel = 0.208 + 0.006 * np.cos(24.0 * ac)
+        d_bezel = np.where(out_mask, np.abs(rc - r_bezel), 1e9)
+        d_chap = np.where(out_mask, np.abs(rc - 0.162), 1e9)
+
+        # 3. 12 radial hour indices + 4 cardinal diamond markers (12/3/6/9)
+        tick12 = np.abs(np.sin(6.0 * ac))
+        in_tick_band = (rc >= 0.162) & (rc <= 0.198) & out_mask
+        d_ticks = np.where(in_tick_band, tick12 * rc, 1e9)
+        card4 = np.abs(np.sin(2.0 * ac))
+        d_card = np.where((rc >= 0.150) & (rc <= 0.198) & out_mask, card4 * rc, 1e9)
+
+        # 4. Exposed internal 6-tooth tourbillon balance cog + 3-way balance bridge spinning inside dial!
+        rot_cog = -t_cur * tau * 2.0
+        cog_tooth = 0.011 * np.tanh(4.0 * np.cos(6.0 * (ac + rot_cog)))
+        d_cog = np.where(out_mask & (rc < 0.130), np.abs(rc - (0.088 + cog_tooth)), 1e9)
+        spokes = np.abs(np.sin(1.5 * (ac + rot_cog))) * rc
+        d_bridge = np.where(out_mask & (rc > 0.025) & (rc < 0.088), spokes, 1e9)
+
+        # 5. Twin tapered hands: shorter bold Hour/Minute hand (1x) + sweeping Second hand (2x) + jewel pin!
+        ang_min = t_cur * tau - math.pi * 0.5
+        ang_sec = t_cur * tau * 2.0 - math.pi * 0.5
+        hx_m, hy_m = cx_h + math.cos(ang_min) * 0.112, cy_h + math.sin(ang_min) * 0.112
+        hx_s, hy_s = cx_h + math.cos(ang_sec) * 0.155, cy_h + math.sin(ang_sec) * 0.155
+        d_hmin = np.where(out_mask, sd_segment(x, y, cx_h, cy_h, hx_m, hy_m), 1e9)
+        d_hsec = np.where(out_mask, sd_segment(x, y, cx_h, cy_h, hx_s, hy_s), 1e9)
+        d_jewel = np.where(out_mask, rc - 0.020, 1e9)
+
+        # 6. Ornate twin-rod lyre pendulum below bezel with concentric weighted bob
+        sw = 0.40 * math.sin(t_cur * tau * 2.0)
+        piv_x, piv_y = cx_h, cy_h + 0.195
+        bob_x, bob_y = piv_x + math.sin(sw) * 0.125, piv_y + math.cos(sw) * 0.125
+        # Twin V rods converging from +/-0.026 around 6-o'clock bezel to bob center
+        d_rod1 = np.where(out_mask, sd_segment(x, y, piv_x - 0.022, piv_y, bob_x, bob_y), 1e9)
+        d_rod2 = np.where(out_mask, sd_segment(x, y, piv_x + 0.022, piv_y, bob_x, bob_y), 1e9)
+        d_rods = np.minimum(d_rod1, d_rod2)
+        rb = np.sqrt((x - bob_x) ** 2 + (y - bob_y) ** 2) + 1e-8
+        d_bob_ring = np.where(out_mask, np.abs(rb - 0.028), 1e9)
+        bob_fill = (1.0 - smoothstep(0.014, 0.026, rb)) * out_mask
+
+        # Crisp dark ink contours for intricate parts on bright backgrounds
+        d_ink = np.minimum(
+            np.minimum(d_bezel, d_chap),
+            np.minimum(np.minimum(d_hmin, d_hsec), np.minimum(d_rods, d_bob_ring)),
+        )
+        canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.006, 0.014, d_ink)) * 0.92 * border_fade)
+        canvas = alpha_over(canvas, obsidian, bob_fill * 0.90 * border_fade)
+
+        # Metallic gold/silver/ice illuminated filigree
+        canvas = additive_glow(canvas, ring_col, (1.0 - smoothstep(0.002, 0.008, d_bezel)) * 0.98 * border_fade)
+        canvas = additive_glow(canvas, c_pattern * 0.7 + ring_col * 0.3, (1.0 - smoothstep(0.002, 0.007, d_chap)) * 0.85 * border_fade)
+        canvas = additive_glow(canvas, ring_col, (1.0 - smoothstep(0.002, 0.007, d_ticks)) * 0.72 * border_fade)
+        canvas = additive_glow(canvas, accent_col, (1.0 - smoothstep(0.003, 0.009, d_card)) * 0.92 * border_fade)
+        canvas = additive_glow(canvas, c_pattern, (1.0 - smoothstep(0.002, 0.007, np.minimum(d_cog, d_bridge))) * 0.82 * border_fade)
+        canvas = additive_glow(canvas, ring_col, (1.0 - smoothstep(0.002, 0.007, d_rods)) * 0.85 * border_fade)
+        canvas = additive_glow(canvas, ring_col, (1.0 - smoothstep(0.002, 0.007, d_bob_ring)) * 0.96 * border_fade)
+        canvas = additive_glow(canvas, accent_col, bob_fill * 0.45 * border_fade)
+        # Hands & glowing jewel arbor pin cleanly on top
+        canvas = additive_glow(canvas, ring_col * 0.5 + c_core * 0.5, (1.0 - smoothstep(0.003, 0.009, d_hmin)) * 0.96 * border_fade)
+        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.006, d_hsec)) * 0.98 * border_fade)
+        canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(-0.002, 0.006, d_jewel)) * 0.98 * border_fade)
+
+        # 7. Clean subtle crown glyph right above 12 o'clock (0.64, 0.25) so state is 100% legible!
+        gy = 0.245
+        if cmode == "rewind":
+            for cx_c in (0.60, 0.67):
+                d_g = np.where(out_mask, np.minimum(sd_segment(x, y, cx_c - 0.032, gy, cx_c + 0.014, gy - 0.028), sd_segment(x, y, cx_c - 0.032, gy, cx_c + 0.014, gy + 0.028)), 1e9)
+                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.005, 0.012, d_g)) * 0.90 * border_fade)
+                canvas = additive_glow(canvas, c_gold, (1.0 - smoothstep(0.002, 0.007, d_g)) * 0.98 * border_fade)
         elif cmode == "overdrive":
-            # Vibrating speed-blur ghost + 4 supersonic Mach speed spikes shooting off tip/wings!
-            j = 0.030 * math.sin(phase * tau * 6.0)
-            sd_blur = sd_polygon(x - 0.045 - abs(j), y + j * 0.5, verts)
-            canvas = additive_glow(canvas, c_hot, (1.0 - smoothstep(0.003, 0.012, np.abs(sd_blur))) * out_mask * 0.92 * border_fade)
-            for ax, ay, bx, by in [
-                (0.14, 0.14, 0.52, 0.08),
-                (0.45, 0.34, 0.88, 0.28),
-                (0.56, 0.45, 0.92, 0.44),
-                (0.46, 0.76, 0.86, 0.72),
-            ]:
-                d_sp = np.where(out_mask, sd_segment(x, y, ax, ay, bx, by), 1e9)
-                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_sp)) * 0.90 * border_fade)
-                canvas = additive_glow(canvas, c_hot, (1.0 - smoothstep(0.002, 0.009, d_sp)) * 0.98 * border_fade)
-
+            for cx_c in (0.60, 0.67):
+                d_g = np.where(out_mask, np.minimum(sd_segment(x, y, cx_c + 0.032, gy, cx_c - 0.014, gy - 0.028), sd_segment(x, y, cx_c + 0.032, gy, cx_c - 0.014, gy + 0.028)), 1e9)
+                canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.005, 0.012, d_g)) * 0.90 * border_fade)
+                canvas = additive_glow(canvas, c_gold, (1.0 - smoothstep(0.002, 0.007, d_g)) * 0.98 * border_fade)
         elif cmode == "dilate":
-            # Frozen violet-blue hexagonal temporal stasis cage + twin floating `||` PAUSE bars!
-            cx_d, cy_d = 0.42, 0.44
-            dx_d, dy_d = x - cx_d, y - cy_d
-            rd = np.sqrt(dx_d * dx_d + dy_d * dy_d) + 1e-8
-            ad = np.arctan2(dy_d, dx_d)
-            hex_r = 0.34 / np.maximum(0.6, np.cos((ad % (tau / 6.0)) - (tau / 12.0)))
-            d_hex = np.where(out_mask, np.abs(rd - hex_r * 0.88), 1e9)
-            d_p1 = np.where(out_mask, _rotated_box_sd(x, y, 0.68, 0.38, 0.0, 0.018, 0.078), 1e9)
-            d_p2 = np.where(out_mask, _rotated_box_sd(x, y, 0.76, 0.38, 0.0, 0.018, 0.078), 1e9)
-            d_cage = np.minimum(d_hex, np.minimum(d_p1, d_p2))
-            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.016, d_cage)) * 0.92 * border_fade)
-            canvas = additive_glow(canvas, c_dilate, (1.0 - smoothstep(0.002, 0.009, d_cage)) * 0.96 * border_fade)
-            canvas = additive_glow(canvas, c_core, (np.minimum(d_p1, d_p2) < 0.002).astype(np.float32) * 0.85 * border_fade)
-
+            d_g = np.where(out_mask, np.minimum(sd_segment(x, y, 0.62, gy - 0.030, 0.62, gy + 0.030), sd_segment(x, y, 0.66, gy - 0.030, 0.66, gy + 0.030)), 1e9)
+            d_halo = np.where(out_mask, np.abs(rc - 0.246), 1e9)
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.005, 0.012, np.minimum(d_g, d_halo))) * 0.85 * border_fade)
+            canvas = additive_glow(canvas, c_ice, (1.0 - smoothstep(0.002, 0.007, np.minimum(d_g, d_halo))) * 0.92 * border_fade)
         else:
-            # Normal smooth heel chronometer gauge & pendulum bob
-            cx_h, cy_h = 0.64, 0.58
-            dx_c, dy_c = x - cx_h, y - cy_h
-            rc = np.sqrt(dx_c * dx_c + dy_c * dy_c) + 1e-8
-            ac = np.arctan2(dy_c, dx_c)
-            d_dial = np.where(out_mask, np.abs(rc - 0.16), 1e9)
-            ticks = np.abs(np.sin(6.0 * ac))
-            d_tick = np.where(out_mask & (rc > 0.13) & (rc < 0.17), ticks * 0.04, 1e9)
-            h_ang = t_cur * tau - math.pi * 0.5
-            hx_c, hy_c = cx_h + math.cos(h_ang) * 0.145, cy_h + math.sin(h_ang) * 0.145
-            d_hand = np.where(out_mask, sd_segment(x, y, cx_h, cy_h, hx_c, hy_c), 1e9)
-            p_sw = 0.45 * math.sin(t_cur * tau)
-            px_p, py_p = cx_h + math.sin(p_sw) * 0.21, cy_h + math.cos(p_sw) * 0.21
-            d_bob = np.where(out_mask, np.sqrt((x - px_p) ** 2 + (y - py_p) ** 2), 1e9)
-            d_all = np.minimum(d_dial, np.minimum(d_tick, np.minimum(d_hand, d_bob - 0.020)))
-            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.007, 0.015, d_all)) * 0.92 * border_fade)
-            canvas = additive_glow(canvas, c_outline, (1.0 - smoothstep(0.003, 0.009, d_dial)) * 0.95 * border_fade)
-            canvas = additive_glow(canvas, c_core, (1.0 - smoothstep(0.002, 0.008, d_hand)) * 0.98 * border_fade)
-            canvas = additive_glow(canvas, c_outline, np.exp(-((d_bob / 0.022) ** 2)) * 0.95 * border_fade)
+            # Fine winding crown stem at 12 o'clock
+            d_crown = np.where(out_mask, _rotated_box_sd(x, y, cx_h, cy_h - 0.228, 0.0, 0.024, 0.012), 1e9)
+            canvas = alpha_over(canvas, obsidian, (1.0 - smoothstep(0.004, 0.010, d_crown)) * 0.92 * border_fade)
+            canvas = additive_glow(canvas, c_brass, (1.0 - smoothstep(0.001, 0.006, d_crown)) * 0.95 * border_fade)
 
     elif addon_id == "dna_helix":
         # Intertwined bio-conduit helix along the cursor flank firing rungs toward blade
@@ -825,22 +859,20 @@ def render_addon_over(
         canvas = additive_glow(canvas, ice_col, frost_veins)
 
     elif addon_id == "chrono_pendulum":
-        # Anomaly-specific blade overlays: rewind scanlines, overdrive streaks, or dilate time grid
+        # Subtle readable scan cues across blade matching each anomaly without visual clutter
         cmode = state.get("chrono_mode", "normal")
-        c_gold = np.clip(c_core * 0.45 + np.array([1.00, 0.84, 0.25], dtype=np.float32) * 0.55, 0.0, 1.0)
+        c_gold = np.clip(c_core * 0.45 + np.array([1.00, 0.84, 0.28], dtype=np.float32) * 0.55, 0.0, 1.0)
         if cmode == "rewind":
             scan_pos = 0.88 * (1.0 - phase)
             d_scan = np.abs((x + y) * 0.5 - scan_pos)
-            canvas = additive_glow(canvas, c_gold, np.exp(-((d_scan / 0.032) ** 2)) * in_blade * 0.95)
+            canvas = additive_glow(canvas, c_gold, np.exp(-((d_scan / 0.028) ** 2)) * in_blade * 0.58)
         elif cmode == "overdrive":
-            scan_pos = ((phase * 3.0) % 1.0) * 0.95
+            scan_pos = ((phase * 2.0) % 1.0) * 0.92
             d_scan = np.abs((x + y) * 0.5 - scan_pos)
-            canvas = additive_glow(canvas, c_gold, np.exp(-((d_scan / 0.025) ** 2)) * in_blade * 0.92)
-            canvas = additive_glow(canvas, c_core, np.exp(-((geo["d_tip"] / 0.035) ** 2)) * 0.90)
+            canvas = additive_glow(canvas, c_gold, np.exp(-((d_scan / 0.024) ** 2)) * in_blade * 0.62)
         elif cmode == "dilate":
-            c_dilate = np.array([0.45, 0.82, 1.00], dtype=np.float32)
-            ripple = 0.5 + 0.5 * np.sin((x + y) * 28.0 - phase * tau)
-            canvas = additive_glow(canvas, c_dilate, ripple * in_blade * 0.35)
+            c_ice = np.array([0.52, 0.84, 1.00], dtype=np.float32)
+            canvas = additive_glow(canvas, c_ice, in_blade * 0.14)
 
     elif addon_id == "shrine_torii":
         # White-hot slash flash right across the fault shear line!

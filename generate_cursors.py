@@ -2485,7 +2485,7 @@ def build_chrono_anomaly_arrows(cfg: dict, cancel_cb=None):
     _get_static_geo(render_px, "arrow", eff_kind)
     workers = min(8, max(4, os.cpu_count() or 4))
 
-    for cmode, n_f, j_rate in [("rewind", 25, 2), ("overdrive", 25, 1), ("dilate", 20, 4)]:
+    for cmode, n_f, j_rate in [("rewind", 25, 2), ("overdrive", 25, 1), ("dilate", 25, 6)]:
         if cancel_cb and cancel_cb():
             return
         c_var = dict(cfg)
@@ -2528,41 +2528,6 @@ def build_all_cursors(cfg: dict | None = None, fast: bool = False):
     ]
     _render_and_save_variants(variants, cfg, fast=fast)
     save_frame0_preview(cfg, os.path.join(OUT_DIR, "preview_frame0.png"))
-
-
-def build_chrono_anomaly_arrows(cfg: dict, cancel_cb=None):
-    """Pre-render rewind, overdrive, and dilate Chronoweave pointer .ani files for instant runtime swaps."""
-    chrono_dir = os.path.join(OUT_DIR, "active_cursors", "chrono_variants")
-    os.makedirs(chrono_dir, exist_ok=True)
-    target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
-    ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
-    render_px = 64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256))
-    hx, hy = get_pointer_hotspot(cfg)
-    shx = max(0, min(ani_px - 1, round(hx * ani_px / 64.0)))
-    shy = max(0, min(ani_px - 1, round(hy * ani_px / 64.0)))
-    sharpen = ImageFilter.UnsharpMask(radius=0.5, percent=65, threshold=2)
-    eff_kind = cfg.get("outside_effect", "none")
-    _get_static_geo(render_px, "arrow", eff_kind)
-    workers = min(8, max(4, os.cpu_count() or 4))
-
-    for cmode, n_f, j_rate in [("rewind", 25, 2), ("overdrive", 25, 1), ("dilate", 20, 4)]:
-        if cancel_cb and cancel_cb():
-            return
-        c_var = dict(cfg)
-        c_var["_chrono_mode"] = cmode
-
-        def _r_var(idx: int, cv=c_var, nf=n_f) -> Image.Image:
-            im = render_violent_prism_frame(render_px, idx, nf, mode="arrow", cfg=cv)
-            if ani_px == render_px:
-                return im
-            out = im.resize((ani_px, ani_px), Image.Resampling.LANCZOS)
-            return out.filter(sharpen) if ani_px <= 96 else out
-
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            frames = list(ex.map(_r_var, range(n_f)))
-        if cancel_cb and cancel_cb():
-            return
-        save_ani(frames, os.path.join(chrono_dir, f"arrow_{cmode}.ani"), hotspot_x=shx, hotspot_y=shy, jif_rate=j_rate)
 
 
 def main():

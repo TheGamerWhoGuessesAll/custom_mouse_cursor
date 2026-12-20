@@ -2405,7 +2405,7 @@ class CursorStudioApp(tk.Tk):
             use_var = chrono_on and chrono_mode != "normal" and bool(self._chrono_preview_tk.get(chrono_mode))
             if use_var:
                 frames_src = self._chrono_preview_tk[chrono_mode]
-                v_fps = {"rewind": 24.0, "overdrive": 42.0, "dilate": 8.0}.get(chrono_mode, fps)
+                v_fps = {"rewind": 28.0, "overdrive": 42.0, "dilate": 6.5}.get(chrono_mode, fps)
                 self._preview_step_pos = (self._preview_step_pos + dt * v_fps) % max(1, len(frames_src))
                 f_idx = int(self._preview_step_pos) % len(frames_src)
                 sp_key = (chrono_mode, f_idx)

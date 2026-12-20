@@ -114,18 +114,13 @@ def draw_addon_behavior_fx(
     ice = _mix(core_rgb, (140, 225, 255), 0.55)
     ember = _mix(primary_rgb, (255, 130, 35), 0.55)
 
-    # 0. Active Chronoweave anomaly overlay — each of the 3 modes has a totally unique visual language!
+    # 0. Active Chronoweave anomaly overlay — restrained, crystal-clear behavioral cues (zero strobe noise!)
     if addon_id == "chrono_pendulum" and chrono_mode != "normal" and cursor_pos is not None:
         cx_w, cy_w = cursor_pos[0] - ox, cursor_pos[1] - oy
         env = math.sin(math.pi * max(0.0, min(1.0, chrono_progress)))
         if chrono_mode == "rewind":
-            # WARM GOLD: Double `<<` rewind chevrons + reverse-time breadcrumb tracer along mouse history
-            a_r = int(225 * opacity * max(0.35, env))
-            for shift_x in (-6.0, 5.0):
-                px = cx_w + 26.0 + shift_x
-                py = cy_w - 8.0
-                adapter.line(px - 6.0, py, px + 1.0, py - 5.5, gold[0], gold[1], gold[2], a_r, width=2.2)
-                adapter.line(px - 6.0, py, px + 1.0, py + 5.5, gold[0], gold[1], gold[2], a_r, width=2.2)
+            # Calm glowing golden bead tracing BACKWARDS along your recent cursor history!
+            a_r = int(205 * opacity * max(0.30, env))
             hist = chrono_history if (chrono_history and len(chrono_history) >= 2) else pts
             if len(hist) >= 2:
                 n_h = len(hist)
@@ -134,35 +129,24 @@ def draw_addon_behavior_fx(
                 frac = f_idx - i0
                 gx = (hist[i0][0] * (1.0 - frac) + hist[i0 + 1][0] * frac) - ox
                 gy = (hist[i0][1] * (1.0 - frac) + hist[i0 + 1][1] * frac) - oy
-                adapter.circle(gx, gy, 7.5, gold[0], gold[1], gold[2], a_r, fill=False, width=2.0)
-                adapter.circle(gx, gy, 3.0, core_rgb[0], core_rgb[1], core_rgb[2], a_r, fill=True)
-                for k in range(max(0, i0), min(n_h - 1, i0 + 12)):
-                    ax, ay = hist[k][0] - ox, hist[k][1] - oy
-                    bx, by = hist[k + 1][0] - ox, hist[k + 1][1] - oy
-                    adapter.line(ax, ay, bx, by, gold[0], gold[1], gold[2], int(a_r * 0.65), width=2.0)
+                adapter.circle(gx, gy, 5.0, gold[0], gold[1], gold[2], a_r, fill=False, width=1.6)
+                adapter.circle(gx, gy, 2.2, core_rgb[0], core_rgb[1], core_rgb[2], a_r, fill=True)
         elif chrono_mode == "overdrive":
-            # ELECTRIC RED-WHITE-GOLD: Radial Mach speed spikes bursting rapidly outward (`10` rays, NO rings)
-            a_o = int(230 * opacity * max(0.4, env))
-            hot = (255, 72, 95)
-            tick = int(now * 28.0)
-            for k in range(10):
-                ang = _hash_f(k + tick, 4.1) * math.pi * 2.0
-                r0 = 12.0 + 4.0 * _hash_f(k, 1.9)
-                r1 = 26.0 + 14.0 * _hash_f(k + tick, 7.3)
-                adapter.line(cx_w + math.cos(ang) * r0, cy_w + math.sin(ang) * r0, cx_w + math.cos(ang) * r1, cy_w + math.sin(ang) * r1, hot[0], hot[1], hot[2], a_o, width=2.1)
-                adapter.line(cx_w + math.cos(ang) * (r0 + 2.0), cy_w + math.sin(ang) * (r0 + 2.0), cx_w + math.cos(ang) * (r1 * 0.8), cy_w + math.sin(ang) * (r1 * 0.8), core_rgb[0], core_rgb[1], core_rgb[2], a_o, width=1.1)
+            # Smooth fast-orbiting golden pulse beads (clean fast-forward tempo cue!)
+            a_o = int(205 * opacity * max(0.30, env))
+            for k in range(2):
+                ang = now * 14.0 + k * math.pi
+                sx = cx_w + math.cos(ang) * 18.0
+                sy = cy_w + math.sin(ang) * 18.0
+                tx = cx_w + math.cos(ang - 0.35) * 18.0
+                ty = cy_w + math.sin(ang - 0.35) * 18.0
+                adapter.line(tx, ty, sx, sy, gold[0], gold[1], gold[2], a_o, width=1.8)
+                adapter.circle(sx, sy, 2.2, core_rgb[0], core_rgb[1], core_rgb[2], a_o, fill=True)
         elif chrono_mode == "dilate":
-            # VIOLET-ICE STASIS: Clean hexagonal stasis prison + `||` Pause monolith bars beside cursor
-            a_d = int(215 * opacity * max(0.35, env))
-            violet = (165, 110, 255)
-            rad = 28.0 - 4.0 * math.sin(math.pi * chrono_progress)
-            h_pts = [(cx_w + math.cos(i * math.pi / 3.0) * rad, cy_w + math.sin(i * math.pi / 3.0) * rad) for i in range(6)]
-            for i in range(6):
-                p0, p1 = h_pts[i], h_pts[(i + 1) % 6]
-                adapter.line(p0[0], p0[1], p1[0], p1[1], violet[0], violet[1], violet[2], a_d, width=1.9)
-            # Bold `||` pause bars floating next to pointer
-            for bx in (cx_w + 22.0, cx_w + 28.0):
-                adapter.line(bx, cy_w - 8.0, bx, cy_w + 6.0, dilate_rgb[0], dilate_rgb[1], dilate_rgb[2], a_d, width=3.0)
+            # Single calm slow-breathing frosted cyan ring around cursor
+            a_d = int(170 * opacity * max(0.30, env))
+            rad = 22.0 + 4.0 * math.sin(math.pi * chrono_progress)
+            adapter.circle(cx_w, cy_w, rad, dilate_rgb[0], dilate_rgb[1], dilate_rgb[2], a_d, fill=False, width=1.6)
 
     # 1. Motion-driven behaviors (when >=2 recent pointer points exist)
     n_pts = len(pts)
