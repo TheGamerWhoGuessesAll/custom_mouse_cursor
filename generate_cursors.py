@@ -37,7 +37,7 @@ def hex_to_np(hex_str: str) -> np.ndarray:
 
 def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
     if isinstance(cfg, dict) and cfg.get("border_style") == "hypercube_4d":
-        return (16, 18)
+        return (16, 16)
     return (4, 4)
 
 
@@ -56,6 +56,19 @@ def sd_segment(px, py, ax, ay, bx, by):
     dx = pax - bax * h
     dy = pay - bay * h
     return np.sqrt(dx * dx + dy * dy)
+
+
+def _sd_seg_param(px, py, ax, ay, bx, by):
+    """Return perpendicular segment SDF distance and normalized [0, 1] parameter along segment."""
+    pax = px - ax
+    pay = py - ay
+    bax = bx - ax
+    bay = by - ay
+    denom = bax * bax + bay * bay + 1e-12
+    h = np.clip((pax * bax + pay * bay) / denom, 0.0, 1.0)
+    dx = pax - bax * h
+    dy = pay - bay * h
+    return np.sqrt(dx * dx + dy * dy), h
 
 
 def sd_polygon(px, py, verts):
@@ -1957,10 +1970,6 @@ def _get_static_geo(size: int, mode: str, effect_kind: str) -> dict:
     return geo
 
 
-def _np_to_rgb(c: np.ndarray) -> tuple[int, int, int]:
-    return (int(np.clip(c[0], 0.0, 1.0) * 255), int(np.clip(c[1], 0.0, 1.0) * 255), int(np.clip(c[2], 0.0, 1.0) * 255))
-
-
 def render_hypercube_4d_cursor(
     size: int,
     mode: str,
@@ -1970,116 +1979,225 @@ def render_hypercube_4d_cursor(
     c_core_np: np.ndarray,
     c_body_np: np.ndarray,
 ) -> Image.Image:
-    """Render a 4x supersampled 4D->3D->2D volumetric glass tesseract cursor (vertex-locked on pointer modes)."""
-    ss = max(160, size * 4)
+    """Render a per-pixel HDR movie-quality 4D->3D->2D optical crystal hypercube."""
+    ss = max(96, size)
     sf = ss / 64.0
     thickness_boost = 1.18 if size <= 48 else 1.0
-    c_near = _np_to_rgb(c_near_np)
-    c_far = _np_to_rgb(c_far_np)
-    c_core = _np_to_rgb(c_core_np)
-    c_body = _np_to_rgb(c_body_np)
+    tau = 2.0 * math.pi
+
+    c_near = c_near_np.astype(np.float32)
+    c_far = c_far_np.astype(np.float32)
+    c_core = c_core_np.astype(np.float32)
+    c_body = c_body_np.astype(np.float32)
+    c_obsidian = np.array([0.012, 0.024, 0.068], dtype=np.float32)
+    c_caustic = np.clip(c_near * 0.45 + np.array([0.15, 0.95, 0.72], dtype=np.float32) * 0.55, 0.0, 1.0)
+    echo_rgb = c_far * 0.65 + c_near * 0.35
+
+    def _in_place_over(sl_rgb: np.ndarray, sl_a: np.ndarray, rgb: np.ndarray, mask_a: np.ndarray) -> None:
+        m = np.clip(mask_a, 0.0, 1.0)
+        inv = 1.0 - m
+        sl_rgb *= inv[..., None]
+        sl_rgb += rgb * m[..., None]
+        sl_a += (1.0 - sl_a) * m
+
+    def _in_place_glow(sl_rgb: np.ndarray, sl_a: np.ndarray, rgb: np.ndarray, glow_a: np.ndarray) -> None:
+        g = np.clip(glow_a, 0.0, 1.0)
+        sl_rgb += rgb * g[..., None]
+        np.clip(sl_rgb, 0.0, 1.0, out=sl_rgb)
+        sl_a += g * 0.94
+        np.clip(sl_a, 0.0, 1.0, out=sl_a)
 
     is_busy = (mode == "busy")
     if is_busy:
         t_q = (phase % 1.0) * (math.pi * 0.5)
-        raw_v = project_tesseract_free_fast(ss * 0.5, ss * 0.5, ss * 0.142, t_q, t_q, rot_xz=0.56, rot_xy=0.14)
+        raw_v = project_tesseract_free_fast(ss * 0.5, ss * 0.5, ss * 0.124, t_q, t_q, rot_xz=0.56, rot_xy=0.14)
         pts = np.array([(v[0], v[1]) for v in raw_v], dtype=np.float64)
         depth = np.array([v[2] for v in raw_v], dtype=np.float64)
         w = np.array([v[3] for v in raw_v], dtype=np.float64)
         tip_idx = -1
     else:
         p_off = 0.08 if mode == "hand" else 0.0
-        pts, z3, w = project_tesseract_locked((phase + p_off) % 1.0, ss, hx64=16.0, hy64=18.0, px_scale_frac=0.115)
+        pts, z3, w = project_tesseract_locked((phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.115)
         depth = 0.58 * w + 0.42 * z3
         tip_idx = 0
 
-    img = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    canvas = np.zeros((ss, ss, 4), dtype=np.float32)
+    c_rgb = canvas[..., :3]
+    c_a = canvas[..., 3]
+    gy, gx = np.mgrid[0:ss, 0:ss].astype(np.float32)
+    gx += 0.5
+    gy += 0.5
 
-    # 1. Back-to-front translucent optical glass cell faces (24 square 4D faces with Fresnel rim lighting)
-    faces_sorted = sorted(FACES_4D, key=lambda f: sum(depth[i] for i in f) * 0.25)
+    cx = float(np.mean(pts[:, 0]))
+    cy = float(np.mean(pts[:, 1]))
+
+    # 0. Volumetric dimensional hyper-core + batched recursive 3rd nested echo tesseract
+    rc2 = (gx - cx) ** 2 + (gy - cy) ** 2
+    core_halo = np.exp(-rc2 / ((11.5 * sf) ** 2)) * 0.34 + np.exp(-rc2 / ((4.5 * sf) ** 2)) * 0.48
+    _in_place_glow(c_rgb, c_a, c_far * 0.55 + c_near * 0.45, core_halo)
+
+    e_pts = (pts - np.array([[cx, cy]])) * 0.38
+    ca_e, sa_e = math.cos(phase * tau * 0.5), math.sin(phase * tau * 0.5)
+    ex_r = cx + e_pts[:, 0] * ca_e - e_pts[:, 1] * sa_e
+    ey_r = cy + e_pts[:, 0] * sa_e + e_pts[:, 1] * ca_e
+    ep = int(round(3.0 * sf)) + 2
+    ex0 = max(0, int(math.floor(ex_r.min())) - ep)
+    ex1 = min(ss, int(math.ceil(ex_r.max())) + ep)
+    ey0 = max(0, int(math.floor(ey_r.min())) - ep)
+    ey1 = min(ss, int(math.ceil(ey_r.max())) + ep)
+    if ex1 > ex0 and ey1 > ey0:
+        idx_i = np.array([e[0] for e in EDGES_4D], dtype=np.intp)
+        idx_j = np.array([e[1] for e in EDGES_4D], dtype=np.intp)
+        ax_b = ex_r[idx_i][:, None, None].astype(np.float32)
+        ay_b = ey_r[idx_i][:, None, None].astype(np.float32)
+        bx_b = ex_r[idx_j][:, None, None].astype(np.float32) - ax_b
+        by_b = ey_r[idx_j][:, None, None].astype(np.float32) - ay_b
+        den_b = bx_b * bx_b + by_b * by_b + 1e-12
+        px_e = gx[ey0:ey1, ex0:ex1][None, :, :] - ax_b
+        py_e = gy[ey0:ey1, ex0:ex1][None, :, :] - ay_b
+        h_e = np.clip((px_e * bx_b + py_e * by_b) / den_b, 0.0, 1.0)
+        d2_e = (px_e - bx_b * h_e) ** 2 + (py_e - by_b * h_e) ** 2
+        g_e = np.sum(np.exp(-d2_e / (max(0.55, 0.72 * sf) ** 2)), axis=0) * 0.28
+        _in_place_glow(c_rgb[ey0:ey1, ex0:ex1], c_a[ey0:ey1, ex0:ex1], echo_rgb, g_e)
+
+    # 1. 24 Back-to-Front Per-Pixel Shaded Optical Glass Panes (Chamfer bevel + studio light caustic + etched hairline)
+    sweep_ang = phase * tau + 0.55
+    lx_dir, ly_dir = math.cos(sweep_ang), math.sin(sweep_ang)
+    faces_sorted = sorted(FACES_4D, key=lambda f: sum(depth[idx] for idx in f) * 0.25)
     for f in faces_sorted:
-        dm = sum(depth[i] for i in f) * 0.25
-        u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
-        p0, p1, p2 = pts[f[0]], pts[f[1]], pts[f[2]]
+        quad = [(float(pts[idx, 0]), float(pts[idx, 1])) for idx in f]
+        p0, p1, p2 = quad[0], quad[1], quad[2]
         area2d = abs((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]))
+        if area2d < 1.2 * sf * sf:
+            continue
+        xs = [q[0] for q in quad]
+        ys = [q[1] for q in quad]
+        pad = int(round(2.5 * sf)) + 2
+        x0 = max(0, int(math.floor(min(xs))) - pad)
+        x1 = min(ss, int(math.ceil(max(xs))) + pad)
+        y0 = max(0, int(math.floor(min(ys))) - pad)
+        y1 = min(ss, int(math.ceil(max(ys))) + pad)
+        if x1 <= x0 or y1 <= y0:
+            continue
+
+        px = gx[y0:y1, x0:x1]
+        py = gy[y0:y1, x0:x1]
+        sd_f = sd_polygon(px, py, quad)
+        mask = 1.0 - smoothstep(-0.70 * sf, 0.60 * sf, sd_f)
+        if not np.any(mask > 0.01):
+            continue
+
+        dm = sum(depth[idx] for idx in f) * 0.25
+        u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
         fresnel = max(0.0, min(1.0, 1.0 - area2d / (ss * ss * 0.075)))
-        r = int(c_far[0] * 0.52 * (1.0 - u) + c_near[0] * 0.72 * u + c_core[0] * 0.28 * fresnel * u + c_body[0] * 0.25)
-        g = int(c_far[1] * 0.45 * (1.0 - u) + c_near[1] * 0.80 * u + c_core[1] * 0.24 * fresnel * u + c_body[1] * 0.25)
-        b = int(c_far[2] * 0.65 * (1.0 - u) + c_near[2] * 0.96 * u + c_core[2] * 0.18 * fresnel * u + c_body[2] * 0.25)
-        alpha = int(20 + 28 * u + 30 * fresnel)
-        ov = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
-        ImageDraw.Draw(ov).polygon([(float(pts[i, 0]), float(pts[i, 1])) for i in f], fill=(min(255, r), min(255, g), min(255, b), min(130, alpha)))
-        img.alpha_composite(ov)
 
-    # 2. Inner 4D volumetric radial bloom inside centroid
-    cx, cy = float(np.mean(pts[:, 0])), float(np.mean(pts[:, 1]))
-    glow = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gr = ss * 0.135
-    gd.ellipse([cx - gr, cy - gr, cx + gr, cy + gr], fill=(c_far[0], c_far[1], c_far[2], 68))
-    gd.ellipse([cx - gr * 0.52, cy - gr * 0.52, cx + gr * 0.52, cy + gr * 0.52], fill=(c_near[0], c_near[1], c_near[2], 60))
-    glow = glow.filter(ImageFilter.GaussianBlur(radius=max(1.0, ss * 0.042)))
-    img.alpha_composite(glow)
+        fcx, fcy = sum(xs) * 0.25, sum(ys) * 0.25
+        spec_proj = ((px - fcx) * lx_dir + (py - fcy) * ly_dir) / max(4.0, 12.0 * sf)
+        spec_band = np.exp(-(((spec_proj - 0.18 * math.sin(phase * tau + dm)) / 0.40) ** 2)) * (0.24 + 0.56 * u)
+        chamfer = np.exp(-np.maximum(0.0, -sd_f) / max(0.65, 1.75 * sf)) * mask
+        etch_seam = np.exp(-(((sd_f + 2.8 * sf) / max(0.45, 0.58 * sf)) ** 2)) * mask * (0.28 * u)
 
-    # 3. Depth-sorted hypercube struts: 1 continuous dark edge rim + 5 seamless color/width gradient segments!
+        pane_rgb = np.clip(
+            c_body * 0.28
+            + c_far * (0.48 * (1.0 - u))
+            + c_near * (0.70 * u)
+            + c_core * (0.36 * fresnel * u),
+            0.0,
+            1.0,
+        )
+        pane_a = mask * (0.09 + 0.14 * u + 0.16 * fresnel)
+        sl_rgb, sl_a = c_rgb[y0:y1, x0:x1], c_a[y0:y1, x0:x1]
+        _in_place_over(sl_rgb, sl_a, pane_rgb, pane_a)
+        _in_place_glow(sl_rgb, sl_a, c_near * 0.6 + c_core * 0.4, chamfer * (0.14 + 0.24 * u) + etch_seam)
+        _in_place_glow(sl_rgb, sl_a, c_core, spec_band * mask * (0.10 + 0.18 * fresnel + 0.10 * u))
+
+    # 2. 32 Depth-Sorted Analytic HDR Crystal Struts (zero-allocation in-place shader!)
     edges_sorted = sorted(EDGES_4D, key=lambda e: 0.5 * (depth[e[0]] + depth[e[1]]))
-    n_sub = 5
-    for i, j in edges_sorted:
-        p0, p1 = pts[i], pts[j]
-        d0, d1 = depth[i], depth[j]
-        w0, w1 = w[i], w[j]
+    for edge_idx, (i, j) in enumerate(edges_sorted):
+        ax, ay = float(pts[i, 0]), float(pts[i, 1])
+        bx, by = float(pts[j, 0]), float(pts[j, 1])
+        d0, d1 = float(depth[i]), float(depth[j])
+        w0, w1 = float(w[i]), float(w[j])
         dm_edge = 0.5 * (d0 + d1)
         u_edge = max(0.0, min(1.0, (dm_edge + 1.45) / 2.9))
-        ew_base = max(1, int(round((1.05 + 1.25 * u_edge) * sf * thickness_boost)))
 
-        ov = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
-        od = ImageDraw.Draw(ov)
-        od.line(
-            [(float(p0[0]), float(p0[1])), (float(p1[0]), float(p1[1]))],
-            fill=(4, 9, 24, int(125 + 115 * u_edge)),
-            width=ew_base + max(2, int(round(1.3 * sf))),
+        pad = int(round((3.8 + 2.4 * u_edge) * sf)) + 2
+        x0 = max(0, int(math.floor(min(ax, bx))) - pad)
+        x1 = min(ss, int(math.ceil(max(ax, bx))) + pad)
+        y0 = max(0, int(math.floor(min(ay, by))) - pad)
+        y1 = min(ss, int(math.ceil(max(ay, by))) + pad)
+        if x1 <= x0 or y1 <= y0:
+            continue
+
+        px = gx[y0:y1, x0:x1]
+        py = gy[y0:y1, x0:x1]
+        d_seg, t_seg = _sd_seg_param(px, py, ax, ay, bx, by)
+
+        u_px = np.clip(((d0 * (1.0 - t_seg) + d1 * t_seg) + 1.45) / 2.9, 0.0, 1.0)
+        wu_px = np.clip(((w0 * (1.0 - t_seg) + w1 * t_seg) + 1.2) / 2.4, 0.0, 1.0)
+        r_edge = (0.58 + 0.62 * u_px) * sf * thickness_boost
+
+        sl_rgb, sl_a = c_rgb[y0:y1, x0:x1], c_a[y0:y1, x0:x1]
+        obsidian_a = (1.0 - smoothstep(r_edge * 0.92, r_edge + 0.95 * sf, d_seg)) * (0.55 + 0.40 * u_px)
+        _in_place_over(sl_rgb, sl_a, c_obsidian, obsidian_a)
+
+        disp_mix = c_far[None, None, :] * (1.0 - wu_px[..., None]) + c_caustic[None, None, :] * wu_px[..., None]
+        halo_a = np.exp(-((d_seg / np.maximum(0.55, r_edge * 1.85)) ** 2)) * (0.12 + 0.22 * u_px)
+        _in_place_glow(sl_rgb, sl_a, disp_mix, halo_a)
+
+        beam_rgb = np.clip(
+            c_far[None, None, :] * (1.0 - wu_px[..., None]) + c_near[None, None, :] * wu_px[..., None]
+            + c_core[None, None, :] * (np.maximum(0.0, u_px - 0.54) * 0.85)[..., None],
+            0.0,
+            1.0,
         )
-        for s in range(n_sub):
-            t0 = s / n_sub
-            t1 = (s + 1) / n_sub
-            tm = 0.5 * (t0 + t1)
-            dm = d0 * (1.0 - tm) + d1 * tm
-            wm = w0 * (1.0 - tm) + w1 * tm
-            u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
-            wu = max(0.0, min(1.0, (wm + 1.2) / 2.4))
-            qa = (float(p0[0] * (1.0 - t0) + p1[0] * t0), float(p0[1] * (1.0 - t0) + p1[1] * t0))
-            qb = (float(p0[0] * (1.0 - t1) + p1[0] * t1), float(p0[1] * (1.0 - t1) + p1[1] * t1))
-            ew = max(1, int(round((0.95 + 1.25 * u) * sf * thickness_boost)))
-            sp_h = max(0.0, u - 0.58) * 1.85
-            cr = int(c_far[0] * (1.0 - wu) + c_near[0] * wu + c_core[0] * sp_h * 0.55)
-            cg = int(c_far[1] * (1.0 - wu) + c_near[1] * wu + c_core[1] * sp_h * 0.55)
-            cb = int(c_far[2] * (1.0 - wu) + c_near[2] * wu + c_core[2] * sp_h * 0.55)
-            od.line([qa, qb], fill=(min(255, cr), min(255, cg), min(255, cb), int(165 + 90 * u)), width=ew)
-        img.alpha_composite(ov)
+        beam_a = (1.0 - smoothstep(r_edge * 0.38, r_edge * 1.02, d_seg)) * (0.74 + 0.26 * u_px)
+        _in_place_over(sl_rgb, sl_a, beam_rgb, beam_a)
 
-    # 4. Crisp 16-vertex node spheres + precision star point at pointer tip V0
-    ov_v = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
-    vd = ImageDraw.Draw(ov_v)
+        pulse_pos = (phase * 2.0 + edge_idx * 0.19) % 1.0
+        p_dist = np.abs(((t_seg - pulse_pos + 0.5) % 1.0) - 0.5)
+        e_pulse = np.exp(-((p_dist / 0.12) ** 2)) * (0.30 + 0.50 * u_px)
+        spine_a = np.exp(-((d_seg / np.maximum(0.32, r_edge * 0.42)) ** 2)) * (0.38 + 0.44 * u_px + e_pulse)
+        _in_place_glow(sl_rgb, sl_a, c_core, spine_a)
+
+    # 3. 16 Machined Crystal Vertex Hubs + Anamorphic Cross-Flares + Reticle Star V0
     for k in range(16):
-        u = max(0.0, min(1.0, (depth[k] + 1.45) / 2.9))
         vx, vy = float(pts[k, 0]), float(pts[k, 1])
-        if k == tip_idx:
-            vr_tip = (2.35 if size >= 48 else 2.65) * sf
-            vd.ellipse([vx - vr_tip * 1.45, vy - vr_tip * 1.45, vx + vr_tip * 1.45, vy + vr_tip * 1.45], fill=(4, 12, 32, 248))
-            vd.ellipse([vx - vr_tip, vy - vr_tip, vx + vr_tip, vy + vr_tip], fill=(c_near[0], c_near[1], c_near[2], 255))
-            vd.ellipse([vx - vr_tip * 0.52, vy - vr_tip * 0.52, vx + vr_tip * 0.52, vy + vr_tip * 0.52], fill=(255, 255, 255, 255))
-        else:
-            vr = (0.65 + 0.72 * u) * sf
-            vr_c = (
-                min(255, int(c_far[0] * (1.0 - u) + c_core[0] * u)),
-                min(255, int(c_far[1] * (1.0 - u) + c_core[1] * u)),
-                min(255, int(c_far[2] * (1.0 - u) + c_core[2] * u)),
-                int(135 + 115 * u),
-            )
-            vd.ellipse([vx - vr, vy - vr, vx + vr, vy + vr], fill=vr_c)
-    img.alpha_composite(ov_v)
+        u = max(0.0, min(1.0, (float(depth[k]) + 1.45) / 2.9))
+        is_tip = (k == tip_idx)
+        pad = int(round((7.5 if is_tip else 4.8) * sf)) + 2
+        x0 = max(0, int(math.floor(vx)) - pad)
+        x1 = min(ss, int(math.ceil(vx)) + pad)
+        y0 = max(0, int(math.floor(vy)) - pad)
+        y1 = min(ss, int(math.ceil(vy)) + pad)
+        if x1 <= x0 or y1 <= y0:
+            continue
 
-    return img if ss == size else img.resize((size, size), Image.Resampling.LANCZOS)
+        dx = gx[y0:y1, x0:x1] - vx
+        dy = gy[y0:y1, x0:x1] - vy
+        r_v = np.sqrt(dx * dx + dy * dy)
+        sl_rgb, sl_a = c_rgb[y0:y1, x0:x1], c_a[y0:y1, x0:x1]
+
+        if is_tip:
+            vr = (2.15 if size >= 48 else 2.45) * sf
+            d_oct = np.maximum(np.abs(dx) + np.abs(dy) * 0.42, np.abs(dy) + np.abs(dx) * 0.42)
+            _in_place_over(sl_rgb, sl_a, c_obsidian, (1.0 - smoothstep(vr * 1.12, vr * 1.50, r_v)) * 0.96)
+            _in_place_over(sl_rgb, sl_a, c_near, 1.0 - smoothstep(vr * 0.72, vr * 1.06, r_v))
+            flare_tip = np.exp(-((np.minimum(np.abs(dx), np.abs(dy)) / max(0.32, 0.46 * sf)) ** 2)) * np.exp(-((r_v / (4.8 * sf)) ** 2))
+            _in_place_glow(sl_rgb, sl_a, c_near * 0.45 + c_core * 0.55, flare_tip * 0.78)
+            _in_place_glow(sl_rgb, sl_a, c_core, 1.0 - smoothstep(vr * 0.25, vr * 0.62, d_oct))
+        else:
+            vr = (0.68 + 0.64 * u) * sf
+            node_col = c_far * (1.0 - u) + c_near * u
+            _in_place_over(sl_rgb, sl_a, c_obsidian, (1.0 - smoothstep(vr * 1.05, vr * 1.50, r_v)) * (0.58 + 0.38 * u))
+            _in_place_over(sl_rgb, sl_a, node_col, (1.0 - smoothstep(vr * 0.52, vr * 1.02, r_v)) * (0.72 + 0.28 * u))
+            _in_place_glow(sl_rgb, sl_a, c_core, np.exp(-((r_v / max(0.32, vr * 0.50)) ** 2)) * (0.48 + 0.50 * u))
+            if u > 0.64:
+                star_rays = np.exp(-((np.minimum(np.abs(dx), np.abs(dy)) / max(0.28, 0.38 * sf)) ** 2)) * np.exp(-((r_v / (3.1 * sf)) ** 2))
+                _in_place_glow(sl_rgb, sl_a, c_core, star_rays * (u - 0.62) * 1.35)
+
+    im_out = Image.fromarray((np.clip(canvas, 0.0, 1.0) * 255.0).astype(np.uint8))
+    return im_out if ss == size else im_out.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def render_violent_prism_frame(

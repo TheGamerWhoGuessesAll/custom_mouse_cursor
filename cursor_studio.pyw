@@ -805,6 +805,7 @@ class CursorStudioApp(tk.Tk):
         tab_clicks = tk.Frame(self.notebook, bg=BG_CARD, padx=8, pady=10)
 
         self.notebook.add(tab_colors, text="  Colors  ")
+        self._tab_pointer = tab_pointer
         self.notebook.add(tab_pointer, text="  Pattern  ")
         self.notebook.add(tab_addons, text="  Size & Add-ons  ")
         self.notebook.add(tab_trail, text="  Trail  ")
@@ -1296,6 +1297,17 @@ class CursorStudioApp(tk.Tk):
             self.var_bgm.set(bool(self.cfg.get("bgm_enabled", True)))
             self._refresh_bgm_button()
             self._refresh_synergy_panel()
+            is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
+            if hasattr(self, "_tab_pointer"):
+                try:
+                    if is_4d:
+                        if str(self.notebook.select()) == str(self._tab_pointer):
+                            self.notebook.select(0)
+                        self.notebook.tab(self._tab_pointer, state="hidden")
+                    else:
+                        self.notebook.tab(self._tab_pointer, state="normal")
+                except Exception:
+                    pass
         finally:
             self._syncing = False
 
@@ -1894,6 +1906,8 @@ class CursorStudioApp(tk.Tk):
     def _get_apply_mode_key(self, cfg: dict) -> str:
         if cfg.get("border_style") == "dismantle":
             return "dismantle"
+        if cfg.get("border_style") == "hypercube_4d":
+            return "hypercube_4d"
         if cfg.get("preset") == "celestial_nebula" and cfg.get("outside_effect") == "celestial_cosmos":
             return "celestial"
         return "standard"
@@ -1901,6 +1915,7 @@ class CursorStudioApp(tk.Tk):
     def _load_apply_timings(self) -> dict[str, list[float]]:
         defaults = {
             "dismantle": [15.0, 10.0],
+            "hypercube_4d": [11.0, 12.0],
             "celestial": [11.0, 9.0],
             "standard": [4.5, 6.5],
         }
@@ -2111,11 +2126,13 @@ class CursorStudioApp(tk.Tk):
                     cd.text((12, 10), header_title, fill=accent_rgb)
                     cd.text((card_w - 64, 10), f"{n_frames * dur_ms / 1000.0:.1f}s LOOP", fill=(140, 160, 195))
 
+                    _gif_dither = Image.Dither.FLOYDSTEINBERG if bstyle == "hypercube_4d" else Image.Dither.NONE
+
                     def _r_dark(idx: int) -> Image.Image:
                         im = render_violent_prism_frame(render_sz, idx, n_frames, mode=export_mode, cfg=cfg_snap)
                         card = base_card.copy()
                         card.paste(im, ((card_w - render_sz) // 2, 38), im)
-                        return card.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+                        return card.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=_gif_dither)
 
                     with ThreadPoolExecutor(max_workers=workers) as ex:
                         frames = list(ex.map(_r_dark, range(n_frames)))
