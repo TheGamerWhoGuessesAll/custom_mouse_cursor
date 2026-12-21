@@ -1431,9 +1431,9 @@ class CursorStudioApp(tk.Tk):
                 self.dismantle_trail_wrap.pack(fill="x", pady=(0, 8), after=self.seg_trail)
             self.btn_dismantle_trail_exclusive.configure(
                 command=lambda: self._on_trail_style_change("hypercube_trail"),
-                text="4D Infinity-Mirror Wake — Cut-Glass Ribbon & Crystal Echoes  [ACTIVE]"
+                text="4D Spacetime Corridor — Extruded Crystal Manifold  [ACTIVE]"
                 if active
-                else "4D Infinity-Mirror Wake  (4D Tesseract Exclusive)",
+                else "4D Spacetime Corridor  (4D Tesseract Exclusive)",
                 bg="#102234" if active else "#0c1824",
                 fg="#ffffff" if active else "#9ceeff",
                 activebackground="#193550",
