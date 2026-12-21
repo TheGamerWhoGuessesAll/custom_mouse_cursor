@@ -2056,12 +2056,12 @@ def render_hypercube_4d_cursor(
 
     is_busy = (mode == "busy")
     if is_busy:
-        pts, z3, w, s_pts, s_z3, s_w = project_tesseract_busy(phase, ss, scale_frac=0.158, return_lattice=True)
+        pts, z3, w, s_pts, s_z3, s_w = project_tesseract_busy(phase, ss, scale_frac=0.164, return_lattice=True)
         tip_idx = -1
     else:
         p_off = 0.08 if mode == "hand" else 0.0
         pts, z3, w, s_pts, s_z3, s_w = project_tesseract_locked(
-            (phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.140, return_lattice=True
+            (phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.160, return_lattice=True
         )
         tip_idx = 0
 
@@ -2100,14 +2100,8 @@ def render_hypercube_4d_cursor(
     r2_c = dx_c * dx_c + dy_c * dy_c
 
     glass_rgb = np.empty((ss, ss, 3), dtype=np.float32)
-    abyss_mix = np.exp(-r2_c / 0.44)[..., None] * 0.34
-    # Subtle living sapphire-cyan liquid caustic shimmer deep inside the dark obsidian core
-    caustic = (0.5 + 0.5 * np.sin(dx_c * 4.5 - dy_c * 3.8 + phase * tau)) * np.exp(-r2_c / 0.55)
-    glass_rgb[:] = (
-        col_obsidian[None, None, :]
-        + col_abyss[None, None, :] * abyss_mix
-        + col_aqua[None, None, :] * (caustic * 0.045)[..., None]
-    )
+    abyss_mix = np.exp(-r2_c / 0.38)[..., None] * 0.22
+    glass_rgb[:] = col_obsidian[None, None, :] + col_abyss[None, None, :] * abyss_mix
 
     # 2. Localized Faceted Mirror Highlights (keeps crystal voids pitch black so internal mirrors glow!)
     glaze_rgb = np.zeros((ss, ss, 3), dtype=np.float32)
@@ -2193,19 +2187,18 @@ def render_hypercube_4d_cursor(
     # Composite internal infinity-mirror lattice onto obsidian glass
     glass_rgb += echo_buf
 
-    # Shaded 3D Metallic Champagne-Rose Core Pearl Orb at (hx_c, hy_c) + luminous pulsing heart!
-    heart_pulse = 0.85 + 0.25 * math.sin(phase * tau)
-    pearl_halo = (np.exp(-r2_c / 0.032) * 0.34 + np.exp(-r2_c / 0.0045) * 0.72) * heart_pulse
-    glass_rgb += col_champagne[None, None, :] * (pearl_halo * 0.65)[..., None]
+    # Shaded 3D Metallic Champagne-Rose Core Pearl Orb at (hx_c, hy_c) + subtle warm aura (zero washout!)
+    pearl_halo = np.exp(-r2_c / 0.018) * 0.30 + np.exp(-r2_c / 0.0028) * 0.55
+    glass_rgb += col_champagne[None, None, :] * (pearl_halo * 0.52)[..., None]
     r_px = np.sqrt((gx - hx_c) ** 2 + (gy - hy_c) ** 2)
-    pearl_rad = max(1.05, (1.15 if size <= 72 else 0.96) * sf)
+    pearl_rad = max(0.85, 0.92 * sf)
     orb_m = 1.0 - smoothstep(pearl_rad * 0.72, pearl_rad * 1.15, r_px)
     if np.any(orb_m > 0.01):
         spec_dx = gx - (hx_c - pearl_rad * 0.32)
         spec_dy = gy - (hy_c - pearl_rad * 0.32)
         orb_hi = np.exp(-(spec_dx * spec_dx + spec_dy * spec_dy) / max(0.18, (pearl_rad * 0.48) ** 2))
-        orb_col = col_champagne[None, None, :] * 0.52 + col_rose_pearl[None, None, :] * (0.48 + 0.92 * orb_hi[..., None])
-        glass_rgb = glass_rgb * (1.0 - orb_m[..., None] * 0.86) + orb_col * orb_m[..., None]
+        orb_col = col_champagne[None, None, :] * 0.55 + col_rose_pearl[None, None, :] * (0.45 + 0.85 * orb_hi[..., None])
+        glass_rgb = glass_rgb * (1.0 - orb_m[..., None] * 0.82) + orb_col * orb_m[..., None]
 
     # Subtle pinpoint optical crystal dust glints (tiny, zero starburst clutter)
     for idx_s in range(len(s_pts)):
@@ -2231,7 +2224,7 @@ def render_hypercube_4d_cursor(
     fg_spec = np.zeros((ss, ss, 3), dtype=np.float32)
     fg_edges = [item for item in edges_with_d if item[3] in (0, 1)]
     t_bevel_body = max(1, int(round(0.75 * sf)))
-    t_bevel_line = max(1, int(round((0.32 if size <= 72 else 0.25) * sf)))
+    t_bevel_line = max(1, int(round(0.24 * sf)))
 
     for dm_e, i, j, tier in fg_edges:
         ax, ay = float(pts[i, 0]), float(pts[i, 1])
@@ -2244,8 +2237,6 @@ def render_hypercube_4d_cursor(
         if nx * (-0.7) + ny * (-0.7) < 0.0:
             nx, ny = -nx, -ny
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
-        # Dynamic specular light wave sweeping along crystal struts as it rotates
-        glint_wave = 0.82 + 0.36 * (0.5 + 0.5 * math.cos(phase * tau - u * 4.5 + (i + j) * 0.35))
 
         if tier == 1:
             # Hero Central Chamber Cube: Iconic Rose-Champagne + Cold Aqua bimetallic double-bevel frame!
@@ -2254,7 +2245,7 @@ def render_hypercube_4d_cursor(
                 _draw_aa_line_f(fg_dark_bar, ax, ay, bx, by, (0.48,), thick=max(1, int(round(0.50 * sf))))
             c_hi = col_rose_pearl * (0.48 + 0.38 * u) + col_champagne * 0.54
             c_lo = col_mint_aqua * (0.46 + 0.38 * u) + col_champagne * 0.24
-            b_gain = (0.56 + 0.48 * (u ** 1.05)) * glint_wave
+            b_gain = 0.50 + 0.44 * (u ** 1.05)
             _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * b_gain) for c in c_hi), thick=t_bevel_line)
             _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * b_gain * 0.88) for c in c_lo), thick=t_bevel_line)
         else:
@@ -2262,14 +2253,14 @@ def render_hypercube_4d_cursor(
             bev_off = (0.58 if ss < 256 else 0.52) * sf * (0.68 + 0.36 * u)
             if u > 0.44:
                 _draw_aa_line_f(fg_dark_bar, ax, ay, bx, by, (0.60 * min(1.0, (u - 0.38) * 1.4),), thick=t_bevel_body)
-            c_key = col_ice * (0.55 - 0.25 * u) + col_white * (0.48 + 0.52 * u)
-            c_opp = col_mint_aqua * (0.52 + 0.48 * u)
-            g_key = (0.42 + 0.82 * (u ** 1.12)) * glint_wave
-            g_opp = (0.28 + 0.62 * (u ** 1.05)) * glint_wave
+            c_key = col_ice * (0.58 - 0.25 * u) + col_white * (0.46 + 0.54 * u)
+            c_opp = col_mint_aqua * (0.50 + 0.48 * u)
+            g_key = 0.36 + 0.78 * (u ** 1.15)
+            g_opp = 0.24 + 0.58 * (u ** 1.05)
             _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * g_key) for c in c_key), thick=t_bevel_line)
             _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * g_opp) for c in c_opp), thick=t_bevel_line)
-            if u > 0.56:
-                _draw_aa_line_f(fg_spec, ax, ay, bx, by, tuple(float(c * (u - 0.46) * 1.05 * glint_wave) for c in col_white), thick=t_bevel_line)
+            if u > 0.60:
+                _draw_aa_line_f(fg_spec, ax, ay, bx, by, tuple(float(c * (u - 0.50) * 0.98) for c in col_white), thick=t_bevel_line)
 
     # Tiny miter corner bevel glints on near outer vertices (adds true cut-glass facet sparkle at corners!)
     for k in range(16):
