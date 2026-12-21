@@ -125,12 +125,13 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
     outer_anchor = offset
     offset += 16
 
-    # 16 Connected Corner-Pocket Mirror Cascades (3 nested generations inside EVERY 4D corner!)
+    # 16 Connected Corner-Pocket Mirror Cascades (4 nested generations inside EVERY 4D corner!)
     for k in range(16):
         vx, vy, vz, vw = VERTS_4D[k]
         c_gen1 = _add_3d_chamber(0.70 * vx, 0.70 * vy, 0.70 * vz, 0.70 * vw, 0.205, 4, w_span=0.075, add_quads=True)
         _add_3d_chamber(0.76 * vx, 0.76 * vy, 0.76 * vz, 0.76 * vw, 0.112, 5, w_span=0.04)
         _add_3d_chamber(0.80 * vx, 0.80 * vy, 0.80 * vz, 0.80 * vw, 0.054, 5, w_span=0.02)
+        _add_3d_chamber(0.82 * vx, 0.82 * vy, 0.82 * vz, 0.82 * vw, 0.026, 8, w_span=0.01)
         # Connect outer crystal corner strut cleanly into outer corner of Gen-1 mirror cube & inward toward Hero corner!
         corner_idx = (1 if vx > 0 else 0) | (2 if vy > 0 else 0) | (4 if vz > 0 else 0)
         edges.append((outer_anchor + k, c_gen1 + corner_idx, 7))

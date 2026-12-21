@@ -2158,16 +2158,40 @@ def render_hypercube_4d_cursor(
     t_echo = 1 if ss < 380 else max(1, int(round(0.24 * sf)))
     t_mid = max(1, int(round(0.28 * sf)))
     skip_micro = size <= 44
+    hi_detail = size >= 96
+
+    # Subtle cobalt-blue holographic interference micro-grid etched into frontmost glass panes (zoom-in detail!)
+    if hi_detail and len(face_polys) >= 4:
+        col_cobalt = (0.06, 0.36, 0.88)
+        for poly_f, dm_f, _ in face_polys[-4:]:
+            uf = max(0.0, min(1.0, (dm_f + 1.45) / 2.9))
+            if uf < 0.45:
+                continue
+            p0, p1, p2, p3 = poly_f[0], poly_f[1], poly_f[2], poly_f[3]
+            g_a = 0.075 + 0.065 * uf
+            c_grid = tuple(float(v * g_a) for v in col_cobalt)
+            for s_i in (0.25, 0.50, 0.75):
+                # 4x4 internal optical ruling grid lines
+                _draw_aa_line_f(echo_buf, float(p0[0] + (p1[0] - p0[0]) * s_i), float(p0[1] + (p1[1] - p0[1]) * s_i),
+                                float(p3[0] + (p2[0] - p3[0]) * s_i), float(p3[1] + (p2[1] - p3[1]) * s_i), c_grid, thick=1)
+                _draw_aa_line_f(echo_buf, float(p0[0] + (p3[0] - p0[0]) * s_i), float(p0[1] + (p3[1] - p0[1]) * s_i),
+                                float(p1[0] + (p2[0] - p1[0]) * s_i), float(p1[1] + (p2[1] - p1[1]) * s_i), c_grid, thick=1)
 
     for dm_e, i, j, tier in edges_with_d:
         if tier in (0, 1):
             continue
-        if skip_micro and tier in (5, 7):
+        if skip_micro and tier in (5, 7, 8):
+            continue
+        if not hi_detail and tier == 8:
             continue
         ax, ay = float(pts[i, 0]), float(pts[i, 1])
         bx, by = float(pts[j, 0]), float(pts[j, 1])
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
-        if tier in (5, 7):  # Deep mirror wall echoes, deep corner nested generations & connected miter baffles
+        if tier == 8:  # Gen-4 ultra-tiny corner singularity micro-cubes (visible on close inspection!)
+            bright = 0.14 + 0.34 * u
+            col = col_deep_echo * 0.4 + col_aqua * 0.6
+            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
+        elif tier in (5, 7):  # Deep mirror wall echoes, deep corner nested generations & connected miter baffles
             bright = (0.16 + 0.48 * u) * (0.52 + 0.48 * lod)
             col = col_deep_echo * (1.0 - 0.52 * u) + col_aqua * (0.52 * u)
             _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
@@ -2203,6 +2227,18 @@ def render_hypercube_4d_cursor(
         orb_hi = np.exp(-(spec_dx * spec_dx + spec_dy * spec_dy) / max(0.18, (pearl_rad * 0.48) ** 2))
         orb_col = col_champagne[None, None, :] * 0.55 + col_rose_pearl[None, None, :] * (0.45 + 0.85 * orb_hi[..., None])
         glass_rgb = glass_rgb * (1.0 - orb_m[..., None] * 0.82) + orb_col * orb_m[..., None]
+
+    # Subtle hairline concentric rose-pearl core interference ring + pinpoint optical dust
+    if hi_detail:
+        cv2.circle(
+            glass_rgb,
+            (int(round(hx_c * 16.0)), int(round(hy_c * 16.0))),
+            max(4, int(round(2.3 * sf * 16.0))),
+            tuple(float(c * 0.24) for c in col_rose_pearl),
+            thickness=1,
+            lineType=cv2.LINE_AA,
+            shift=4,
+        )
 
     # Subtle pinpoint optical crystal dust glints (tiny, zero starburst clutter)
     for idx_s in range(len(s_pts)):
@@ -2263,6 +2299,10 @@ def render_hypercube_4d_cursor(
             g_opp = 0.24 + 0.58 * (u ** 1.05)
             _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * g_key) for c in c_key), thick=t_bevel_line)
             _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * g_opp) for c in c_opp), thick=t_bevel_line)
+            if hi_detail and u > 0.58:
+                # 3rd inner glass slab refraction hairline + micro chromatic dispersion whisper
+                _draw_aa_line_f(fg_spec, ax + nx * (bev_off * 0.34), ay + ny * (bev_off * 0.34), bx + nx * (bev_off * 0.34), by + ny * (bev_off * 0.34), tuple(float(c * 0.26 * u) for c in col_ice), thick=1)
+                _draw_aa_line_f(fg_spec, ax - nx * (bev_off * 1.42), ay - ny * (bev_off * 1.42), bx - nx * (bev_off * 1.42), by - ny * (bev_off * 1.42), tuple(float(c * 0.14 * u) for c in col_champagne), thick=1)
             if u > 0.60:
                 _draw_aa_line_f(fg_spec, ax, ay, bx, by, tuple(float(c * (u - 0.50) * 0.98) for c in col_white), thick=t_bevel_line)
 
