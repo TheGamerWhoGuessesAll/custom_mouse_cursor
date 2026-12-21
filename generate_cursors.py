@@ -2168,7 +2168,7 @@ def render_hypercube_4d_cursor(
             if uf < 0.45:
                 continue
             p0, p1, p2, p3 = poly_f[0], poly_f[1], poly_f[2], poly_f[3]
-            g_a = 0.075 + 0.065 * uf
+            g_a = 0.055 + 0.050 * uf
             c_grid = tuple(float(v * g_a) for v in col_cobalt)
             for s_i in (0.25, 0.50, 0.75):
                 # 4x4 internal optical ruling grid lines
@@ -2176,6 +2176,10 @@ def render_hypercube_4d_cursor(
                                 float(p3[0] + (p2[0] - p3[0]) * s_i), float(p3[1] + (p2[1] - p3[1]) * s_i), c_grid, thick=1)
                 _draw_aa_line_f(echo_buf, float(p0[0] + (p3[0] - p0[0]) * s_i), float(p0[1] + (p3[1] - p0[1]) * s_i),
                                 float(p1[0] + (p2[0] - p1[0]) * s_i), float(p1[1] + (p2[1] - p1[1]) * s_i), c_grid, thick=1)
+            # Ultra-fine 0.94 inset chamfered glass edge hairline
+            fc_xy = poly_f.mean(axis=0, keepdims=True)
+            chamfer_s = np.round((fc_xy + (poly_f - fc_xy) * 0.94) * 16.0).astype(np.int32)
+            cv2.polylines(echo_buf, [chamfer_s], True, tuple(float(v * (0.09 + 0.08 * uf)) for v in col_ice), 1, cv2.LINE_AA, shift=4)
 
     for dm_e, i, j, tier in edges_with_d:
         if tier in (0, 1):
@@ -2228,17 +2232,36 @@ def render_hypercube_4d_cursor(
         orb_col = col_champagne[None, None, :] * 0.55 + col_rose_pearl[None, None, :] * (0.45 + 0.85 * orb_hi[..., None])
         glass_rgb = glass_rgb * (1.0 - orb_m[..., None] * 0.82) + orb_col * orb_m[..., None]
 
-    # Subtle hairline concentric rose-pearl core interference ring + pinpoint optical dust
+    # Subtle hairline concentric rose-pearl core interference rings + cardinal optical ticks
     if hi_detail:
+        c_ctr_s = (int(round(hx_c * 16.0)), int(round(hy_c * 16.0)))
         cv2.circle(
             glass_rgb,
-            (int(round(hx_c * 16.0)), int(round(hy_c * 16.0))),
+            c_ctr_s,
             max(4, int(round(2.3 * sf * 16.0))),
             tuple(float(c * 0.24) for c in col_rose_pearl),
             thickness=1,
             lineType=cv2.LINE_AA,
             shift=4,
         )
+        cv2.circle(
+            glass_rgb,
+            c_ctr_s,
+            max(6, int(round(3.8 * sf * 16.0))),
+            tuple(float(c * 0.11) for c in (col_champagne * 0.5 + col_aqua * 0.5)),
+            thickness=1,
+            lineType=cv2.LINE_AA,
+            shift=4,
+        )
+        r_in_t, r_out_t = 1.65 * sf, 3.10 * sf
+        c_tick = tuple(float(c * 0.22) for c in col_rose_pearl)
+        for tx_d, ty_d in ((1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)):
+            _draw_aa_line_f(
+                glass_rgb,
+                hx_c + tx_d * r_in_t, hy_c + ty_d * r_in_t,
+                hx_c + tx_d * r_out_t, hy_c + ty_d * r_out_t,
+                c_tick, thick=1,
+            )
 
     # Subtle pinpoint optical crystal dust glints (tiny, zero starburst clutter)
     for idx_s in range(len(s_pts)):
@@ -2303,22 +2326,37 @@ def render_hypercube_4d_cursor(
                 # 3rd inner glass slab refraction hairline + micro chromatic dispersion whisper
                 _draw_aa_line_f(fg_spec, ax + nx * (bev_off * 0.34), ay + ny * (bev_off * 0.34), bx + nx * (bev_off * 0.34), by + ny * (bev_off * 0.34), tuple(float(c * 0.26 * u) for c in col_ice), thick=1)
                 _draw_aa_line_f(fg_spec, ax - nx * (bev_off * 1.42), ay - ny * (bev_off * 1.42), bx - nx * (bev_off * 1.42), by - ny * (bev_off * 1.42), tuple(float(c * 0.14 * u) for c in col_champagne), thick=1)
+                if u > 0.64 and elen > 6.0 * sf:
+                    c_vern = tuple(float(c * (0.28 * u)) for c in col_white)
+                    v_span = bev_off * 0.72
+                    for t_v in (0.25, 0.50, 0.75):
+                        px_v = ax + vx * t_v
+                        py_v = ay + vy * t_v
+                        _draw_aa_line_f(fg_spec, px_v - nx * v_span, py_v - ny * v_span, px_v + nx * v_span, py_v + ny * v_span, c_vern, thick=1)
             if u > 0.60:
                 _draw_aa_line_f(fg_spec, ax, ay, bx, by, tuple(float(c * (u - 0.50) * 0.98) for c in col_white), thick=t_bevel_line)
 
-    # Tiny miter corner bevel glints on near outer vertices (adds true cut-glass facet sparkle at corners!)
-    for k in range(16):
+    # Tiny miter corner bevel glints on near outer vertices + crisp cross-facet sparks on high-res
+    for k in range(32 if hi_detail else 16):
         uk = max(0.0, min(1.0, (float(depth[k]) + 1.45) / 2.9))
         if uk > 0.55:
+            vx_k, vy_k = float(pts[k, 0]), float(pts[k, 1])
+            g_col = col_rose_pearl if k >= 16 else col_white
+            g_gain = (uk - 0.45) * (0.75 if k >= 16 else 1.1)
             cv2.circle(
                 fg_spec,
-                (int(round(float(pts[k, 0]) * 16.0)), int(round(float(pts[k, 1]) * 16.0))),
-                max(3, int(round(0.38 * sf * 16.0))),
-                tuple(float(c * ((uk - 0.45) * 1.1)) for c in col_white),
+                (int(round(vx_k * 16.0)), int(round(vy_k * 16.0))),
+                max(3, int(round((0.28 if k >= 16 else 0.38) * sf * 16.0))),
+                tuple(float(c * g_gain) for c in g_col),
                 thickness=-1,
                 lineType=cv2.LINE_AA,
                 shift=4,
             )
+            if hi_detail and uk > 0.72:
+                sp_l = (0.70 if k >= 16 else 0.95) * sf
+                c_sp = tuple(float(c * (uk - 0.55) * 0.85) for c in g_col)
+                _draw_aa_line_f(fg_spec, vx_k - sp_l, vy_k, vx_k + sp_l, vy_k, c_sp, thick=1)
+                _draw_aa_line_f(fg_spec, vx_k, vy_k - sp_l, vx_k, vy_k + sp_l, c_sp, thick=1)
 
     # Apply subtle dark refractive glass tint from foreground struts BEFORE adding crisp foreground bevel seams
     if np.any(fg_dark_bar > 0.01):
@@ -2336,10 +2374,12 @@ def render_hypercube_4d_cursor(
     tone_rgb = hdr_lum / (1.0 + hdr_lum * 0.24)
     np.clip(tone_rgb, 0.0, 1.0, out=tone_rgb)
 
-    # Composite final obsidian crystal inside hull_mask + sleek dark glass rim (NO heavy cartoon border!)
+    # Composite final obsidian crystal inside hull_mask + sleek beveled glass rim (NO heavy cartoon border!)
+    rim_glint = np.clip(0.5 + 0.5 * (dx_c * lx_d + dy_c * ly_d), 0.0, 1.0) ** 2
+    rim_rgb = col_obsidian[None, None, :] * 0.85 + col_aqua[None, None, :] * (0.28 * rim_glint)[..., None]
     canvas = np.zeros((ss, ss, 4), dtype=np.float32)
     fill_a = np.clip(hull_mask * 0.96, 0.0, 1.0)
-    canvas[..., :3] = tone_rgb * hull_mask[..., None] + col_obsidian[None, None, :] * (outer_rim * 0.85)[..., None]
+    canvas[..., :3] = tone_rgb * hull_mask[..., None] + rim_rgb * outer_rim[..., None]
     canvas[..., 3] = np.clip(fill_a + outer_rim * 0.88, 0.0, 1.0)
 
     # 5. Razor Clean Optical Vertex Point ONLY at V0 (clean inside hull + crisp on white & dark pages!)
