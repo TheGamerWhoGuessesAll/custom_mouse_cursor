@@ -1483,14 +1483,14 @@ class CursorStudioApp(tk.Tk):
                 self.cleave_ripple_wrap.pack(fill="x", pady=(0, 8), after=self.seg_ripple)
             self.btn_cleave_ripple_exclusive.configure(
                 command=lambda: self._on_ripple_style_change("tesseract_collapse"),
-                text="Hyper-Collapse (L-Click) & Dimensional Rift (R-Click)  [ACTIVE]"
+                text="4D Mirror Iris (L-Click) & Rose-Core Rift (R-Click)  [ACTIVE]"
                 if active
-                else "Tesseract Hyper-Collapse & Rift  (4D Tesseract Exclusive)",
-                bg="#161b3a" if active else "#111528",
-                fg="#ffffff" if active else "#93c5fd",
-                activebackground="#232b59",
+                else "4D Mirror Iris & Rose-Core Rift  (4D Tesseract Exclusive)",
+                bg="#102234" if active else "#0c1824",
+                fg="#ffffff" if active else "#9ceeff",
+                activebackground="#193550",
                 highlightthickness=2 if active else 1,
-                highlightbackground="#7b4dff" if active else "#312e81",
+                highlightbackground="#58e8ff" if active else "#214b66",
             )
         else:
             if self.cleave_ripple_wrap.winfo_ismapped():

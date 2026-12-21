@@ -868,10 +868,10 @@ def draw_trail(
             _, _, nx1, ny1 = _segment_normal(sp, i + 1)
             ax0, ay0, ax1, ay1 = x0 - ox, y0 - oy, x1 - ox, y1 - oy
             sep = 2.6 * taper * life
-            adapter.line(ax0, ay0, ax1, ay1, 4, 9, 24, int(a * 0.52), 2.5)
-            adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, 0, 229, 255, int(a * 0.80), 1.1)
-            adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, 123, 77, 255, int(a * 0.78), 1.1)
-            adapter.line(ax0, ay0, ax1, ay1, 238, 252, 255, a, 1.1)
+            adapter.line(ax0, ay0, ax1, ay1, 5, 11, 22, int(a * 0.56), 2.5)
+            adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, 88, 232, 255, int(a * 0.84), 1.1)
+            adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, 255, 180, 152, int(a * 0.72), 1.05)
+            adapter.line(ax0, ay0, ax1, ay1, 240, 252, 255, a, 1.1)
 
         seen_slots: set[int] = set()
         for i in range(1, n):
@@ -895,6 +895,6 @@ def draw_trail(
             ryz = now * 1.4 + _hash(slot, 7.2) * 3.14
             draw_wireframe_tesseract(
                 adapter, gx, gy, sc_4d, rxw, ryz, 0.48,
-                (0, 229, 255), (123, 77, 255), ga, edge_width=1.0, ink_alpha=int(ga * 0.65),
+                (152, 246, 255), (255, 180, 152), ga, edge_width=1.0, ink_alpha=int(ga * 0.68),
             )
         return
