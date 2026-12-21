@@ -2153,7 +2153,8 @@ def render_hypercube_4d_cursor(
         key=lambda item: (item[0], -item[3]),
     )
 
-    echo_buf = np.zeros((ss, ss, 3), dtype=np.float32)
+    echo_back = np.zeros((ss, ss, 3), dtype=np.float32)
+    echo_front = np.zeros((ss, ss, 3), dtype=np.float32)
     fg_dark_bar = np.zeros((ss, ss), dtype=np.float32)
     t_echo = 1 if ss < 380 else max(1, int(round(0.24 * sf)))
     t_mid = max(1, int(round(0.28 * sf)))
@@ -2172,14 +2173,14 @@ def render_hypercube_4d_cursor(
             c_grid = tuple(float(v * g_a) for v in col_cobalt)
             for s_i in (0.25, 0.50, 0.75):
                 # 4x4 internal optical ruling grid lines
-                _draw_aa_line_f(echo_buf, float(p0[0] + (p1[0] - p0[0]) * s_i), float(p0[1] + (p1[1] - p0[1]) * s_i),
+                _draw_aa_line_f(echo_front, float(p0[0] + (p1[0] - p0[0]) * s_i), float(p0[1] + (p1[1] - p0[1]) * s_i),
                                 float(p3[0] + (p2[0] - p3[0]) * s_i), float(p3[1] + (p2[1] - p3[1]) * s_i), c_grid, thick=1)
-                _draw_aa_line_f(echo_buf, float(p0[0] + (p3[0] - p0[0]) * s_i), float(p0[1] + (p3[1] - p0[1]) * s_i),
+                _draw_aa_line_f(echo_front, float(p0[0] + (p3[0] - p0[0]) * s_i), float(p0[1] + (p3[1] - p0[1]) * s_i),
                                 float(p1[0] + (p2[0] - p1[0]) * s_i), float(p1[1] + (p2[1] - p1[1]) * s_i), c_grid, thick=1)
             # Ultra-fine 0.94 inset chamfered glass edge hairline
             fc_xy = poly_f.mean(axis=0, keepdims=True)
             chamfer_s = np.round((fc_xy + (poly_f - fc_xy) * 0.94) * 16.0).astype(np.int32)
-            cv2.polylines(echo_buf, [chamfer_s], True, tuple(float(v * (0.09 + 0.08 * uf)) for v in col_ice), 1, cv2.LINE_AA, shift=4)
+            cv2.polylines(echo_front, [chamfer_s], True, tuple(float(v * (0.09 + 0.08 * uf)) for v in col_ice), 1, cv2.LINE_AA, shift=4)
 
     for dm_e, i, j, tier in edges_with_d:
         if tier in (0, 1):
@@ -2191,33 +2192,40 @@ def render_hypercube_4d_cursor(
         ax, ay = float(pts[i, 0]), float(pts[i, 1])
         bx, by = float(pts[j, 0]), float(pts[j, 1])
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
-        if tier == 8:  # Gen-4 ultra-tiny corner singularity micro-cubes (visible on close inspection!)
-            bright = 0.14 + 0.34 * u
-            col = col_deep_echo * 0.4 + col_aqua * 0.6
-            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
+        is_front = (dm_e >= 0.05) or (tier in (2, 3))
+        target_buf = echo_front if is_front else echo_back
+        depth_falloff = 1.0 if is_front else (0.58 + 0.42 * u)
+        if tier == 8:  # Gen-4 ultra-tiny corner singularity micro-cubes & deep tunnel rings
+            bright = (0.12 + 0.34 * u) * depth_falloff
+            col = col_deep_echo * 0.48 + col_aqua * 0.52
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
         elif tier in (5, 7):  # Deep mirror wall echoes, deep corner nested generations & connected miter baffles
-            bright = (0.16 + 0.48 * u) * (0.52 + 0.48 * lod)
+            bright = (0.15 + 0.50 * (u ** 1.15)) * (0.52 + 0.48 * lod) * depth_falloff
             col = col_deep_echo * (1.0 - 0.52 * u) + col_aqua * (0.52 * u)
-            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 6:  # 4x Concentric wall mirror frames + side-window virtual chambers
-            bright = (0.24 + 0.60 * u) * (0.54 + 0.46 * lod)
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
+        elif tier == 6:  # Concentric receding wall mirror tunnels + side-window virtual chambers
+            bright = (0.24 + 0.62 * (u ** 1.10)) * (0.54 + 0.46 * lod) * depth_falloff
             col = col_deep_echo * (0.45 - 0.35 * u) + col_mint_aqua * (0.55 + 0.35 * u)
-            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
         elif tier == 4:  # 16 Connected outer/inner corner-pocket mirror chambers
-            bright = (0.36 + 0.78 * (u ** 1.05)) * (0.70 + 0.30 * lod)
+            bright = (0.36 + 0.78 * (u ** 1.05)) * (0.70 + 0.30 * lod) * depth_falloff
             col = col_mint_aqua * (1.0 - 0.42 * u) + col_white * (0.42 * u)
-            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
         elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.21)
             bright = 0.48 + 0.50 * u
             col = col_champagne * 0.78 + col_rose_pearl * (0.22 * u + 0.12)
-            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
         elif tier == 3:  # Central Singularity Cage (0.10) framing metallic pearl bead
             bright = 0.46 + 0.46 * u
             col = col_rose_pearl * 0.85 + col_champagne * 0.15
-            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
 
-    # Composite internal infinity-mirror lattice onto obsidian glass
-    glass_rgb += echo_buf
+    # Two-Pass Glass Depth Occlusion: composite back reflections -> mid-plane obsidian absorption -> front reflections!
+    glass_rgb += echo_back
+    mid_absorb = 0.46 + 0.18 * (1.0 - np.exp(-r2_c / 0.45))
+    glass_rgb *= mid_absorb[..., None]
+    glass_rgb += echo_front
+    echo_buf = echo_back * 0.38 + echo_front
 
     # Shaded 3D Metallic Champagne-Rose Core Pearl Orb at (hx_c, hy_c) + subtle warm aura (zero washout!)
     pearl_halo = np.exp(-r2_c / 0.018) * 0.30 + np.exp(-r2_c / 0.0028) * 0.55
