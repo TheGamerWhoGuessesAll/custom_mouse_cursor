@@ -178,14 +178,15 @@ def project_tesseract_locked(
     size: int,
     hx64: float = 16.0,
     hy64: float = 16.0,
-    px_scale_frac: float = 0.144,
+    px_scale_frac: float = 0.145,
     return_stars: bool = False,
     return_lattice: bool = False,
 ) -> tuple:
-    """Project real 4D hypercube (plus optional cosmic stars & infinity-mirror lattice) with V0 pinned to hotspot."""
+    """Project real 4D hypercube with true W-axis hyper-inversion + V0 pinned to hotspot."""
     tau = 2.0 * math.pi
     t = (phase % 1.0) * tau
-    r_perp = _rot_plane(1, 2, 0.20 + 0.08 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
+    # Combine 3D conical spin + smooth 4D W-hyperplane inversion so inner/outer cells visibly fold through 4D!
+    r_perp = _rot_plane(2, 3, 0.62 * math.sin(t)) @ _rot_plane(1, 2, 0.22 + 0.10 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
     r4 = _BASIS_DIAG @ r_perp @ _BASIS_DIAG.T
     mat = r4.T @ _CAM_LOCKED.T
     if return_lattice:
@@ -194,7 +195,7 @@ def project_tesseract_locked(
         src = np.vstack([VERTS_4D, COSMIC_STARS_4D])
     else:
         src = VERTS_4D
-    xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.62, d3=5.45)
+    xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.45, d3=5.20)
 
     sc = size / 64.0
     tip_px = np.array([hx64 * sc, hy64 * sc], dtype=np.float64)
@@ -213,8 +214,8 @@ def project_tesseract_busy(
     scale_frac: float = 0.155,
     return_lattice: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Project centered double-isoclinic 4D hypercube + interior cosmic stars/infinity lattice cleanly."""
-    t_q = (phase % 1.0) * (math.pi * 0.5)
+    """Project centered full-360° double-isoclinic 4D hypercube (0px loop seam!) + infinity lattice."""
+    t_q = (phase % 1.0) * (2.0 * math.pi)
     r_iso = _rot_plane(0, 3, t_q) @ _rot_plane(1, 2, t_q)
     r_view = _rot_plane(0, 2, 0.56) @ _rot_plane(0, 1, 0.14)
     mat = (r_view @ r_iso).T
