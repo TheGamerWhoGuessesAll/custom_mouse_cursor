@@ -555,8 +555,8 @@ class CursorStudioApp(tk.Tk):
 
         self.trail_pts: list[tuple[float, float, float]] = []
         self.ripples: list[tuple[float, float, str, float]] = []
-        self.mouse_x = 175.0
-        self.mouse_y = 135.0
+        self.mouse_x = 92.0
+        self.mouse_y = 124.0
 
         self._init_ttk_style()
         self._build_ui()
@@ -1570,7 +1570,25 @@ class CursorStudioApp(tk.Tk):
 
                 with ThreadPoolExecutor(max_workers=workers) as ex:
                     first_im = im0 if im0 is not None else _r_one(0)
-                    if n_prev > 30:
+                    if n_prev > 30 and seq_plan is None:
+                        # Strided full-360° quick pass first so preview NEVER plays half a loop and snaps back!
+                        stride = max(2, n_prev // 15)
+                        q_idx = [i for i in range(stride, n_prev, stride)]
+                        q_frames_map = {0: first_im}
+                        for k_idx, im_q in zip(q_idx, ex.map(_r_one, q_idx)):
+                            q_frames_map[k_idx] = im_q
+                        if token != self._preview_gen_token or self._closed:
+                            return
+                        ordered_k = sorted(q_frames_map)
+                        q_list = [q_frames_map[k] for k in ordered_k]
+                        k_to_pos = {k: p for p, k in enumerate(ordered_k)}
+                        q_seq = [k_to_pos[(i // stride) * stride if (i // stride) * stride in k_to_pos else ordered_k[-1]] for i in range(n_prev)]
+                        self._ready_preview = (token, q_list, q_seq)
+                        rem_idx = [i for i in range(1, n_prev) if i not in q_frames_map]
+                        for k_idx, im_r in zip(rem_idx, ex.map(_r_one, rem_idx)):
+                            q_frames_map[k_idx] = im_r
+                        rest = [q_frames_map[i] for i in range(1, n_prev)]
+                    elif n_prev > 30:
                         quick = list(ex.map(_r_one, range(1, 25)))
                         if token != self._preview_gen_token or self._closed:
                             return

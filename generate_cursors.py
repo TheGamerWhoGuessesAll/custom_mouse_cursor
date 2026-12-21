@@ -12,6 +12,7 @@ from cursor_config import load_config, hex_to_rgb_tuple
 from tesseract_4d_math import (
     EDGES_4D,
     FACES_4D,
+    INF_CHAMBER_QUADS,
     INF_EDGES_4D,
     project_tesseract_busy,
     project_tesseract_free_fast,
@@ -2043,24 +2044,24 @@ def render_hypercube_4d_cursor(
     c_core = c_core_np.astype(np.float32)
     c_body = c_body_np.astype(np.float32)
 
-    # Dichroic obsidian + ice-cyan + aquamarine + warm rose-champagne core signature palette
-    col_obsidian = np.clip(c_body * 0.16 + np.array([0.004, 0.009, 0.020], dtype=np.float32), 0.0, 0.05)
-    col_abyss = np.clip(c_far * 0.14 + np.array([0.010, 0.038, 0.075], dtype=np.float32), 0.0, 1.0)
+    # Pure pitch-black obsidian glass void + ice-cyan + mint-aqua + warm rose-champagne core signature
+    col_obsidian = np.clip(c_body * 0.08 + np.array([0.002, 0.004, 0.010], dtype=np.float32), 0.0, 0.03)
+    col_abyss = np.clip(c_far * 0.10 + np.array([0.006, 0.022, 0.048], dtype=np.float32), 0.0, 1.0)
     col_deep_echo = np.clip(c_far * 0.24 + np.array([0.045, 0.26, 0.44], dtype=np.float32) * 0.80, 0.0, 1.0)
     col_aqua = np.clip(c_near * 0.28 + np.array([0.16, 0.74, 0.90], dtype=np.float32) * 0.78, 0.0, 1.0)
     col_ice = np.clip(c_near * 0.24 + np.array([0.58, 0.95, 1.00], dtype=np.float32) * 0.82, 0.0, 1.0)
     col_white = np.clip(c_core * 0.24 + np.array([0.94, 0.99, 1.00], dtype=np.float32) * 0.82, 0.0, 1.0)
-    col_champagne = np.array([1.00, 0.68, 0.56], dtype=np.float32)
+    col_champagne = np.array([1.00, 0.66, 0.54], dtype=np.float32)
     col_rose_pearl = np.array([1.00, 0.86, 0.80], dtype=np.float32)
 
     is_busy = (mode == "busy")
     if is_busy:
-        pts, z3, w, s_pts, s_z3, s_w = project_tesseract_busy(phase, ss, scale_frac=0.124, return_lattice=True)
+        pts, z3, w, s_pts, s_z3, s_w = project_tesseract_busy(phase, ss, scale_frac=0.164, return_lattice=True)
         tip_idx = -1
     else:
         p_off = 0.08 if mode == "hand" else 0.0
         pts, z3, w, s_pts, s_z3, s_w = project_tesseract_locked(
-            (phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.115, return_lattice=True
+            (phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.160, return_lattice=True
         )
         tip_idx = 0
 
@@ -2099,29 +2100,50 @@ def render_hypercube_4d_cursor(
     r2_c = dx_c * dx_c + dy_c * dy_c
 
     glass_rgb = np.empty((ss, ss, 3), dtype=np.float32)
-    abyss_mix = np.exp(-r2_c / 0.52)[..., None] * 0.42
+    abyss_mix = np.exp(-r2_c / 0.38)[..., None] * 0.22
     glass_rgb[:] = col_obsidian[None, None, :] + col_abyss[None, None, :] * abyss_mix
 
-    # 2. Subtle Faceted Mirror Reflections (deep black interior voids preserved for razor optical contrast!)
+    # 2. Localized Faceted Mirror Highlights (keeps crystal voids pitch black so internal mirrors glow!)
     glaze_rgb = np.zeros((ss, ss, 3), dtype=np.float32)
     sweep = phase * tau + 0.75
     lx_d, ly_d = math.cos(sweep), math.sin(sweep)
-    w_pane = max(1, int(round(0.45 * sf)))
+    w_pane = max(1, int(round(0.42 * sf)))
     for poly_f, dm, area2d in face_polys:
         u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
         fcx = float(poly_f[:, 0].mean())
         fcy = float(poly_f[:, 1].mean())
         glint_dot = max(0.0, ((fcx - hx_c) * lx_d + (fcy - hy_c) * ly_d) / max(6.0, 18.0 * sf))
-        glaze_amt = (0.015 + 0.07 * u * u + 0.11 * glint_dot * u)
-        pane_col = col_abyss * (1.0 - 0.4 * u) + col_aqua * (0.20 * u + 0.28 * glint_dot * u)
+        glaze_amt = (0.008 + 0.032 * u * u + 0.065 * glint_dot * u)
+        pane_col = col_abyss * (1.0 - 0.4 * u) + col_aqua * (0.20 * u + 0.30 * glint_dot * u)
         poly_s = np.round(poly_f * 16.0).astype(np.int32)
         cv2.fillConvexPoly(glaze_rgb, poly_s, tuple(float(v) for v in (pane_col * glaze_amt)), lineType=cv2.LINE_AA, shift=4)
-        cv2.polylines(glaze_rgb, [poly_s], True, tuple(float(v) for v in (col_aqua * (0.08 + 0.16 * u))), w_pane, cv2.LINE_AA, shift=4)
+        cv2.polylines(glaze_rgb, [poly_s], True, tuple(float(v) for v in (col_aqua * (0.06 + 0.14 * u))), w_pane, cv2.LINE_AA, shift=4)
 
-    spec_band = np.exp(-((((dx_c * lx_d + dy_c * ly_d) - 0.34 * math.sin(sweep)) / 0.14) ** 2))
-    glass_rgb += glaze_rgb * 0.42 + col_aqua[None, None, :] * (spec_band * 0.045)[..., None]
+    spec_band = np.exp(-((((dx_c * lx_d + dy_c * ly_d) - 0.34 * math.sin(sweep)) / 0.13) ** 2))
+    glass_rgb += glaze_rgb * 0.35 + col_aqua[None, None, :] * (spec_band * 0.035)[..., None]
 
-    # 3. Depth-Sorted Infinity-Mirror Hypercube Lattice (812 optical edges across full volume!)
+    # 3. Back-to-Front Illuminated Chamber Panes & Infinity-Mirror Lattice (956 edges across 8 Tiers)
+    chamber_buf = np.zeros((ss, ss, 3), dtype=np.float32)
+    col_mint_aqua = np.array([0.36, 0.96, 0.96], dtype=np.float32)
+    if size >= 44:
+        # Delicate translucent mirror glow localized strictly inside Hero (1), Rose Core (2) & Corner Cubes (4)
+        for q_idx, q_tier in INF_CHAMBER_QUADS:
+            q_pts = pts[list(q_idx), :2].astype(np.float32)
+            dm_q = float(depth[list(q_idx)].mean())
+            uq = max(0.0, min(1.0, (dm_q + 1.45) / 2.9))
+            q_s = np.round(q_pts * 16.0).astype(np.int32)
+            if q_tier == 1:
+                c_q = col_aqua * 0.55 + col_champagne * 0.45
+                g_q = 0.018 + 0.034 * uq
+            elif q_tier == 2:
+                c_q = col_champagne
+                g_q = 0.028 + 0.048 * uq
+            else:
+                c_q = col_deep_echo * 0.45 + col_mint_aqua * 0.55
+                g_q = (0.012 + 0.032 * uq) * (0.55 + 0.45 * lod)
+            cv2.fillConvexPoly(chamber_buf, q_s, tuple(float(v * g_q) for v in c_q), lineType=cv2.LINE_AA, shift=4)
+        glass_rgb += chamber_buf
+
     edges_with_d = sorted(
         ((0.5 * (float(depth[i]) + float(depth[j])), i, j, tier) for i, j, tier in INF_EDGES_4D),
         key=lambda item: (item[0], -item[3]),
@@ -2131,8 +2153,7 @@ def render_hypercube_4d_cursor(
     fg_dark_bar = np.zeros((ss, ss), dtype=np.float32)
     t_echo = 1 if ss < 380 else max(1, int(round(0.24 * sf)))
     t_mid = max(1, int(round(0.28 * sf)))
-    skip_micro = size <= 56
-    col_mint_aqua = np.array([0.36, 0.94, 0.96], dtype=np.float32)
+    skip_micro = size <= 44
 
     for dm_e, i, j, tier in edges_with_d:
         if tier in (0, 1):
@@ -2142,22 +2163,26 @@ def render_hypercube_4d_cursor(
         ax, ay = float(pts[i, 0]), float(pts[i, 1])
         bx, by = float(pts[j, 0]), float(pts[j, 1])
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
-        if tier in (5, 7):  # Deep mirror wall echoes, deep corner nested boxes & diagonal baffles
-            bright = (0.16 + 0.50 * u) * lod
-            col = col_deep_echo * (1.0 - 0.50 * u) + col_aqua * (0.50 * u)
+        if tier in (5, 7):  # Deep mirror wall echoes, deep corner nested generations & connected miter baffles
+            bright = (0.16 + 0.48 * u) * (0.52 + 0.48 * lod)
+            col = col_deep_echo * (1.0 - 0.52 * u) + col_aqua * (0.52 * u)
             _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 6:  # Concentric wall mirror frames + side-window virtual chambers
-            bright = (0.22 + 0.58 * u) * (0.48 + 0.52 * lod)
-            col = col_deep_echo * (0.48 - 0.35 * u) + col_mint_aqua * (0.52 + 0.35 * u)
+        elif tier == 6:  # 4x Concentric wall mirror frames + side-window virtual chambers
+            bright = (0.24 + 0.60 * u) * (0.54 + 0.46 * lod)
+            col = col_deep_echo * (0.45 - 0.35 * u) + col_mint_aqua * (0.55 + 0.35 * u)
             _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 4:  # 16 Outer/Inner 4D Corner-Pocket Mirror Cubes (bright aquamarine shimmer!)
-            bright = (0.34 + 0.78 * (u ** 1.05)) * (0.68 + 0.32 * lod)
-            col = col_mint_aqua * (1.0 - 0.45 * u) + col_white * (0.45 * u)
+        elif tier == 4:  # 16 Connected outer/inner corner-pocket mirror chambers
+            bright = (0.36 + 0.78 * (u ** 1.05)) * (0.70 + 0.30 * lod)
+            col = col_mint_aqua * (1.0 - 0.42 * u) + col_white * (0.42 * u)
             _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
-        elif tier == 2:  # Crisp Inner Core Champagne-Rose 3D Prism inside Hero Shell
-            bright = 0.44 + 0.44 * u
-            col = col_champagne * 0.82 + col_rose_pearl * (0.18 * u + 0.08)
+        elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.21)
+            bright = 0.48 + 0.50 * u
+            col = col_champagne * 0.78 + col_rose_pearl * (0.22 * u + 0.12)
             _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
+        elif tier == 3:  # Central Singularity Cage (0.10) framing metallic pearl bead
+            bright = 0.46 + 0.46 * u
+            col = col_rose_pearl * 0.85 + col_champagne * 0.15
+            _draw_aa_line_f(echo_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
 
     # Composite internal infinity-mirror lattice onto obsidian glass
     glass_rgb += echo_buf
@@ -2256,44 +2281,42 @@ def render_hypercube_4d_cursor(
         bar_k = np.clip(fg_dark_bar, 0.0, 0.62)[..., None]
         glass_rgb = glass_rgb * (1.0 - bar_k) + (col_abyss[None, None, :] * 0.95) * bar_k
 
-    # Optical dispersion bloom strictly around mirror speculars & corners
-    spec_bloom = cv2.GaussianBlur(fg_spec + echo_buf * 0.42, (0, 0), sigmaX=max(0.55, 0.62 * sf), sigmaY=max(0.55, 0.62 * sf))
-    glass_rgb = glass_rgb + fg_spec + spec_bloom * 0.34
+    # Dual-stage optical glass dispersion bloom: tight specular glare + soft volumetric aquamarine scatter!
+    bloom_src = fg_spec + echo_buf * 0.52
+    spec_tight = cv2.GaussianBlur(bloom_src, (0, 0), sigmaX=max(0.55, 0.55 * sf), sigmaY=max(0.55, 0.55 * sf))
+    spec_wide = cv2.GaussianBlur(bloom_src, (0, 0), sigmaX=max(1.2, 1.55 * sf), sigmaY=max(1.2, 1.55 * sf))
+    glass_rgb = glass_rgb + fg_spec + spec_tight * 0.30 + spec_wide * 0.22
 
     # Clean photographic S-curve highlight compression (preserves deep black voids + razor bright specular edges!)
     hdr_lum = glass_rgb
     tone_rgb = hdr_lum / (1.0 + hdr_lum * 0.24)
     np.clip(tone_rgb, 0.0, 1.0, out=tone_rgb)
 
-    # Composite final obsidian crystal inside hull_mask + crisp obsidian outer silhouette border
+    # Composite final obsidian crystal inside hull_mask + sleek dark glass rim (NO heavy cartoon border!)
     canvas = np.zeros((ss, ss, 4), dtype=np.float32)
-    fill_a = np.clip(hull_mask * 0.95, 0.0, 1.0)
-    canvas[..., :3] = tone_rgb * hull_mask[..., None] + col_obsidian[None, None, :] * (outer_rim * 0.92)[..., None]
-    canvas[..., 3] = np.clip(fill_a + outer_rim * 0.94, 0.0, 1.0)
+    fill_a = np.clip(hull_mask * 0.96, 0.0, 1.0)
+    canvas[..., :3] = tone_rgb * hull_mask[..., None] + col_obsidian[None, None, :] * (outer_rim * 0.85)[..., None]
+    canvas[..., 3] = np.clip(fill_a + outer_rim * 0.88, 0.0, 1.0)
 
-    # 5. Razor Faceted Diamond Pointer Tip ONLY at V0 (clean dark-rimmed crystal cusp crisp on #ffffff & #0a101b!)
+    # 5. Razor Clean Optical Vertex Point ONLY at V0 (clean inside hull + crisp on white & dark pages!)
     if tip_idx >= 0:
         vx, vy = float(pts[tip_idx, 0]), float(pts[tip_idx, 1])
-        pad = int(round(4.5 * sf)) + 2
+        pad = int(round(3.0 * sf)) + 2
         x0, x1 = max(0, int(math.floor(vx)) - pad), min(ss, int(math.ceil(vx)) + pad)
         y0, y1 = max(0, int(math.floor(vy)) - pad), min(ss, int(math.ceil(vy)) + pad)
         if x1 > x0 and y1 > y0:
             dx = gx[y0:y1, x0:x1] - vx
             dy = gy[y0:y1, x0:x1] - vy
-            d_dia = np.abs(dx) + np.abs(dy)
-            # Crisp 4-point star distance (diamond + hairline rays) so edge contour stays 100% dark-rimmed on white!
-            star_d = np.minimum(d_dia, np.maximum(np.abs(dx) * 3.0 + np.abs(dy) * 0.55, np.abs(dy) * 3.0 + np.abs(dx) * 0.55))
-            vr = (1.30 if size >= 48 else 1.65) * sf
-            sl_rgb, sl_a = canvas[y0:y1, x0:x1, :3], canvas[y0:y1, x0:x1, 3]
-            m_obs = (1.0 - smoothstep(vr * 0.92, vr * 1.42, star_d)) * 0.96
-            sl_rgb[:] = sl_rgb * (1.0 - m_obs[..., None]) + col_obsidian[None, None, :] * m_obs[..., None]
-            sl_a[:] = np.maximum(sl_a, m_obs)
-            m_icy = 1.0 - smoothstep(vr * 0.50, vr * 0.92, star_d)
-            sl_rgb[:] = sl_rgb * (1.0 - m_icy[..., None]) + col_ice[None, None, :] * m_icy[..., None]
-            sl_a[:] = np.maximum(sl_a, m_icy)
-            m_core = 1.0 - smoothstep(vr * 0.16, vr * 0.54, star_d)
-            sl_rgb[:] = sl_rgb * (1.0 - m_core[..., None]) + col_white[None, None, :] * m_core[..., None]
-            sl_a[:] = np.maximum(sl_a, m_core)
+            r_v = np.sqrt(dx * dx + dy * dy)
+            sl_a = canvas[y0:y1, x0:x1, 3]
+            sl_rgb = canvas[y0:y1, x0:x1, :3]
+            dot_obs = (1.0 - smoothstep(0.68 * sf, 1.05 * sf, r_v)) * 0.92
+            dot_ice = 1.0 - smoothstep(0.32 * sf, 0.70 * sf, r_v)
+            dot_pin = 1.0 - smoothstep(0.08 * sf, 0.36 * sf, r_v)
+            sl_rgb[:] = sl_rgb * (1.0 - dot_obs[..., None]) + col_obsidian[None, None, :] * dot_obs[..., None]
+            sl_rgb[:] = sl_rgb * (1.0 - dot_ice[..., None]) + col_ice[None, None, :] * dot_ice[..., None]
+            sl_rgb[:] = sl_rgb * (1.0 - dot_pin[..., None]) + col_white[None, None, :] * dot_pin[..., None]
+            sl_a[:] = np.clip(np.maximum(sl_a, dot_obs), 0.0, 1.0)
 
     im_out = Image.fromarray((np.clip(canvas, 0.0, 1.0) * 255.0).astype(np.uint8))
     return im_out if ss == size else im_out.resize((size, size), Image.Resampling.LANCZOS)

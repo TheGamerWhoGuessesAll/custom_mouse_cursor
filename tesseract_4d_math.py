@@ -66,18 +66,22 @@ def _build_cosmic_stars(count: int = 32) -> np.ndarray:
 COSMIC_STARS_4D = _build_cosmic_stars(32)
 
 
-def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]]]:
-    """Build deterministic 4D Infinity-Mirror Hypercube lattice spanning outer faces, corners, and center."""
+def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], list[tuple[tuple[int, int, int, int], int]]]:
+    """Build dense 4D Infinity-Mirror Hypercube lattice + internal mirror chamber quads."""
     verts_list: list[np.ndarray] = [VERTS_4D.copy()]  # Tier 0: indices 0..15 (primary outer crystal shell)
     edges: list[tuple[int, int, int]] = [(i, j, 0) for i, j in EDGES_4D]
+    chamber_quads: list[tuple[tuple[int, int, int, int], int]] = []
     offset = 16
 
-    def _add_4d_shell(scale: float, tier: int) -> int:
+    def _add_4d_shell(scale: float, tier: int, add_quads: bool = False) -> int:
         nonlocal offset
         start = offset
         verts_list.append(VERTS_4D * scale)
         for i, j in EDGES_4D:
             edges.append((offset + i, offset + j, tier))
+        if add_quads:
+            for a, b, c, d in FACES_4D:
+                chamber_quads.append(((offset + a, offset + b, offset + c, offset + d), tier))
         offset += 16
         return start
 
@@ -86,9 +90,15 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]]]:
         dtype=np.float64,
     )
     cube3d_e = [(i, j) for i in range(8) for j in range(i + 1, 8) if bin(i ^ j).count("1") == 1]
+    cube3d_f = [
+        (0, 1, 3, 2), (4, 5, 7, 6),
+        (0, 1, 5, 4), (2, 3, 7, 6),
+        (0, 2, 6, 4), (1, 3, 7, 5),
+    ]
 
-    def _add_3d_chamber(cx: float, cy: float, cz: float, cw: float, half: float, tier: int, w_span: float = 0.0) -> None:
+    def _add_3d_chamber(cx: float, cy: float, cz: float, cw: float, half: float, tier: int, w_span: float = 0.0, add_quads: bool = False) -> int:
         nonlocal offset
+        start = offset
         v = cube3d_v * half
         if w_span > 0.0:
             v[:, 3] = np.array([-w_span if (i & 1) ^ ((i >> 1) & 1) ^ ((i >> 2) & 1) else w_span for i in range(8)])
@@ -99,20 +109,35 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]]]:
         verts_list.append(v)
         for i, j in cube3d_e:
             edges.append((offset + i, offset + j, tier))
+        if add_quads:
+            for a, b, c, d in cube3d_f:
+                chamber_quads.append(((offset + a, offset + b, offset + c, offset + d), tier))
         offset += 8
+        return start
 
-    # Hero Core Hypercube (Tier 1: 0.35) + crisp inner single 3D box (Tier 2: 0.16) — clean uncluttered core!
-    hero_start = _add_4d_shell(0.35, 1)
-    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.165, 2, w_span=0.04)
+    # Concentric Central Infinity Nest: Hero Shell (0.38) -> Rose-Gold Mirror Cell (0.21) -> Core Jewel (0.10)
+    hero_start = _add_4d_shell(0.38, 1, add_quads=True)
+    rose_start = _add_4d_shell(0.21, 2, add_quads=True)
+    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.10, 3, w_span=0.025)
 
-    # 16 Outer/Inner 4D Corner-Pocket Mirror Cubes + 16 deep nested echoes inside outer corners!
+    # Outer miter anchors inside primary vertices so corner cubes connect structurally (no floating boxes!)
+    verts_list.append(VERTS_4D * 0.94)
+    outer_anchor = offset
+    offset += 16
+
+    # 16 Connected Corner-Pocket Mirror Cascades (3 nested generations inside EVERY 4D corner!)
     for k in range(16):
         vx, vy, vz, vw = VERTS_4D[k]
-        # Bounded <= 0.90 in [-1, 1]^4 so every mirror chamber stays strictly inside the crystal silhouette
-        _add_3d_chamber(0.70 * vx, 0.70 * vy, 0.70 * vz, 0.70 * vw, 0.195, 4, w_span=0.07)
-        _add_3d_chamber(0.75 * vx, 0.75 * vy, 0.75 * vz, 0.75 * vw, 0.095, 5, w_span=0.03)
+        c_gen1 = _add_3d_chamber(0.70 * vx, 0.70 * vy, 0.70 * vz, 0.70 * vw, 0.205, 4, w_span=0.075, add_quads=True)
+        _add_3d_chamber(0.76 * vx, 0.76 * vy, 0.76 * vz, 0.76 * vw, 0.112, 5, w_span=0.04)
+        _add_3d_chamber(0.80 * vx, 0.80 * vy, 0.80 * vz, 0.80 * vw, 0.054, 5, w_span=0.02)
+        # Connect outer crystal corner strut cleanly into outer corner of Gen-1 mirror cube & inward toward Hero corner!
+        corner_idx = (1 if vx > 0 else 0) | (2 if vy > 0 else 0) | (4 if vz > 0 else 0)
+        edges.append((outer_anchor + k, c_gen1 + corner_idx, 7))
+        edges.append((c_gen1 + (corner_idx ^ 7), hero_start + k, 7))
+        edges.append((hero_start + k, rose_start + k, 7))
 
-    # 12 Trapezoidal Frustum Side-Window Virtual Mirror Cubes (filling side glass chambers at near & mid W!)
+    # 12 Trapezoidal Frustum Side-Window Virtual Mirror Cascades (near & deep W chambers)
     for ax in range(3):
         for sg in (-1.0, 1.0):
             c_near = [0.0, 0.0, 0.0]
@@ -122,27 +147,20 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]]]:
             _add_3d_chamber(c_near[0], c_near[1], c_near[2], 0.44, 0.155, 6, w_span=0.05)
             _add_3d_chamber(c_deep[0], c_deep[1], c_deep[2], -0.24, 0.088, 5, w_span=0.03)
 
-    # Concentric Optical Wall Mirror Reflection Steps on all 24 4D faces (fills glass walls with depth lines!)
+    # 4 Concentric Recessed Optical Mirror Frames across every glass face (true infinity hall-of-mirrors wall!)
     for f in FACES_4D:
         f_verts = VERTS_4D[list(f)]
         f_ctr = f_verts.mean(axis=0, keepdims=True)
-        for s_step, t_step in ((0.84, 6), (0.68, 5)):
+        for s_step, t_step in ((0.89, 6), (0.78, 6), (0.66, 5), (0.54, 5)):
             verts_list.append(f_ctr + (f_verts - f_ctr) * s_step)
             for idx_e in range(4):
                 edges.append((offset + idx_e, offset + ((idx_e + 1) & 3), t_step))
             offset += 4
 
-    # 16 subtle internal diagonal mirror baffle seams linking outer frame corners inward toward hero shell
-    verts_list.append(VERTS_4D * 0.86)
-    outer_seam = offset
-    offset += 16
-    for k in range(16):
-        edges.append((outer_seam + k, hero_start + k, 7))
-
-    return np.vstack(verts_list), edges
+    return np.vstack(verts_list), edges, chamber_quads
 
 
-INF_VERTS_4D, INF_EDGES_4D = _build_infinity_lattice()
+INF_VERTS_4D, INF_EDGES_4D, INF_CHAMBER_QUADS = _build_infinity_lattice()
 
 
 def _apply_4d_perspective(vc: np.ndarray, d4: float, d3: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -160,7 +178,7 @@ def project_tesseract_locked(
     size: int,
     hx64: float = 16.0,
     hy64: float = 16.0,
-    px_scale_frac: float = 0.115,
+    px_scale_frac: float = 0.144,
     return_stars: bool = False,
     return_lattice: bool = False,
 ) -> tuple:
@@ -176,7 +194,7 @@ def project_tesseract_locked(
         src = np.vstack([VERTS_4D, COSMIC_STARS_4D])
     else:
         src = VERTS_4D
-    xy, z3, w = _apply_4d_perspective(src @ mat, d4=2.68, d3=4.20)
+    xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.62, d3=5.45)
 
     sc = size / 64.0
     tip_px = np.array([hx64 * sc, hy64 * sc], dtype=np.float64)
@@ -192,7 +210,7 @@ def project_tesseract_locked(
 def project_tesseract_busy(
     phase: float,
     size: int,
-    scale_frac: float = 0.124,
+    scale_frac: float = 0.155,
     return_lattice: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Project centered double-isoclinic 4D hypercube + interior cosmic stars/infinity lattice cleanly."""
@@ -201,7 +219,7 @@ def project_tesseract_busy(
     r_view = _rot_plane(0, 2, 0.56) @ _rot_plane(0, 1, 0.14)
     mat = (r_view @ r_iso).T
     src = np.vstack([INF_VERTS_4D if return_lattice else VERTS_4D, COSMIC_STARS_4D])
-    xy, z3, w = _apply_4d_perspective(src @ mat, d4=2.65, d3=4.10)
+    xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.55, d3=5.35)
     pts = xy * (size * scale_frac) + np.array([[size * 0.5, size * 0.5]], dtype=np.float64)
     nv = len(INF_VERTS_4D) if return_lattice else 16
     return pts[:nv], z3[:nv], w[:nv], pts[nv:], z3[nv:], w[nv:]
