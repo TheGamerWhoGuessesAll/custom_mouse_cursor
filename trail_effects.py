@@ -1,6 +1,6 @@
 import colorsys
 import math
-from tesseract_4d_math import draw_wireframe_tesseract
+from tesseract_4d_math import EDGES_4D, FACES_4D, project_tesseract_free_fast
 
 TRAIL_CATALOG: list[tuple[str, str]] = [
     ("laser", "Laser Dotted"),
@@ -845,12 +845,30 @@ def draw_trail(
                 adapter.poly([(gx, gy - r_d * 0.55), (gx + r_d * 0.40, gy), (gx, gy + r_d * 0.55), (gx - r_d * 0.40, gy)], 255, 255, 255, ga)
         return
 
-    # 26. 4D HYPERCUBE WAKE (4D Tesseract Exclusive: crisp dimensional rails + rotating 4D wireframe ghosts)
+    # 26. 4D INFINITY-MIRROR WAKE (4D Tesseract Exclusive: Sleek Optical Glass Rails & Nested Crystal Echoes)
     if style == "hypercube_trail":
         sp = _smooth_spline(pts, sub=2)
         ns = len(sp)
         if ns < 2:
             return
+
+        c_obs = (5, 11, 22)
+        c_teal = (22, 112, 152)
+        c_aqua = (52, 220, 240)
+        c_ice = (158, 246, 255)
+        c_white = (244, 253, 255)
+        c_rose = (255, 166, 136)
+        c_pearl = (255, 224, 210)
+
+        speeds: list[float] = [0.0] * ns
+        for i in range(1, ns):
+            dt_s = max(0.006, sp[i][2] - sp[i - 1][2])
+            speeds[i] = math.hypot(sp[i][0] - sp[i - 1][0], sp[i][1] - sp[i - 1][1]) / dt_s
+        if ns > 1:
+            speeds[0] = speeds[1]
+
+        # 1. Sleek Obsidian-Backed Dual Cut-Glass Bevel Rails (high contrast on both dark & #ffffff!)
+        has_poly = hasattr(adapter, "poly")
         for i in range(ns - 1):
             x0, y0, t0 = sp[i]
             x1, y1, t1 = sp[i + 1]
@@ -861,40 +879,90 @@ def draw_trail(
                 continue
             u_prog = i / max(1, ns - 1)
             taper = math.sin(max(0.02, min(0.98, u_prog)) * math.pi) ** 0.55
-            a = int(235 * (life ** 1.1) * taper * opacity)
+            a = int(245 * (life ** 1.0) * taper * opacity)
             if a < 8:
                 continue
+
             _, _, nx0, ny0 = _segment_normal(sp, i)
             _, _, nx1, ny1 = _segment_normal(sp, i + 1)
             ax0, ay0, ax1, ay1 = x0 - ox, y0 - oy, x1 - ox, y1 - oy
-            sep = 2.6 * taper * life
-            adapter.line(ax0, ay0, ax1, ay1, 5, 11, 22, int(a * 0.56), 2.5)
-            adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, 88, 232, 255, int(a * 0.84), 1.1)
-            adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, 255, 180, 152, int(a * 0.72), 1.05)
-            adapter.line(ax0, ay0, ax1, ay1, 240, 252, 255, a, 1.1)
+            spd = 0.5 * (speeds[i] + speeds[i + 1])
+            # Sleek needle-sharp separation (1.0 .. 4.2 px half-width — never a wide gray tape!)
+            sep = (1.1 + min(2.8, spd / 420.0)) * taper * (0.42 + 0.58 * life)
 
+            # Dark obsidian optical contrast channel + bright cyan (+n) & rose-champagne (-n) bevel edges
+            adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, c_obs[0], c_obs[1], c_obs[2], int(a * 0.72), 2.3)
+            adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, c_aqua[0], c_aqua[1], c_aqua[2], int(a * 0.94), 1.15)
+            adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, c_obs[0], c_obs[1], c_obs[2], int(a * 0.68), 2.1)
+            adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, c_rose[0], c_rose[1], c_rose[2], int(a * 0.88), 1.05)
+
+            # Center glass crest ridge + diagonal prism cross-facets
+            adapter.line(ax0, ay0, ax1, ay1, c_teal[0], c_teal[1], c_teal[2], int(a * 0.55), 1.6)
+            adapter.line(ax0, ay0, ax1, ay1, c_white[0], c_white[1], c_white[2], int(a * 0.92), 0.95)
+            if i % 4 == 2 and sep > 1.4 and a >= 26:
+                adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, c_ice[0], c_ice[1], c_ice[2], int(a * 0.52), 0.85)
+
+        # 2. Trailing Dark-Obsidian 4D Mini-Tesseracts (4 spaced echoes behind cursor) + Faceted Mirror Shards
+        cube3d_e = ((0, 1), (0, 2), (0, 4), (1, 3), (1, 5), (2, 3), (2, 6), (3, 7), (4, 5), (4, 6), (5, 7), (6, 7))
         seen_slots: set[int] = set()
-        for i in range(1, n):
+        echo_count = 0
+        for i in range(n - 2, 0, -1):
             px0, py0, _ = pts[i - 1]
             px, py, pt_t = pts[i]
-            if math.hypot(px - px0, py - py0) < 9.0:
+            if math.hypot(px - px0, py - py0) < 7.5:
                 continue
-            slot = int(pt_t / 0.095)
+            slot = int(pt_t / 0.042)
             if slot in seen_slots:
                 continue
             seen_slots.add(slot)
             life = max(0.0, 1.0 - (now - pt_t) / max_age)
-            if life < 0.22:
+            if life < 0.20 or life > 0.94:
                 continue
-            ga = int(215 * (life ** 1.15) * opacity)
-            if ga < 12:
+            ga = int(242 * (life ** 1.0) * opacity)
+            if ga < 14:
                 continue
+
             gx, gy = px - ox, py - oy
-            sc_4d = (4.2 + 2.4 * _hash(slot, 3.1)) * (0.55 + 0.45 * life)
-            rxw = now * 1.9 + slot * 0.55
-            ryz = now * 1.4 + _hash(slot, 7.2) * 3.14
-            draw_wireframe_tesseract(
-                adapter, gx, gy, sc_4d, rxw, ryz, 0.48,
-                (152, 246, 255), (255, 180, 152), ga, edge_width=1.0, ink_alpha=int(ga * 0.68),
-            )
+            if echo_count < 4 and (slot % 2 == 0):
+                echo_count += 1
+                sc_4d = (4.8 + 2.4 * _hash(slot, 3.1)) * (0.52 + 0.48 * life)
+                rxw = now * 1.95 + slot * 0.58
+                ryz = now * 1.42 + _hash(slot, 7.2) * 3.14
+                v_out = project_tesseract_free_fast(gx, gy, sc_4d, rxw, ryz, rot_xz=0.50, d4=3.55, d3=5.35)
+
+                # Richer dark obsidian crystal pane fills so floating crystals pop sharply even on pure white!
+                if has_poly:
+                    for f in FACES_4D:
+                        dm_f = (v_out[f[0]][2] + v_out[f[1]][2] + v_out[f[2]][2] + v_out[f[3]][2]) * 0.25
+                        if dm_f > -0.25:
+                            adapter.poly([(v_out[idx][0], v_out[idx][1]) for idx in f], c_obs[0], c_obs[1], c_obs[2], int(ga * 0.42))
+
+                for e0, e1 in sorted(EDGES_4D, key=lambda e: 0.5 * (v_out[e[0]][2] + v_out[e[1]][2])):
+                    va, vb = v_out[e0], v_out[e1]
+                    dm = 0.5 * (va[2] + vb[2])
+                    u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
+                    ae = int(ga * (0.50 + 0.50 * u))
+                    if ae < 8:
+                        continue
+                    adapter.line(va[0], va[1], vb[0], vb[1], c_obs[0], c_obs[1], c_obs[2], int(ae * 0.85), 2.15)
+                    col_r = _mix(c_aqua, c_ice, u)
+                    adapter.line(va[0], va[1], vb[0], vb[1], col_r[0], col_r[1], col_r[2], ae, 0.95 + 0.35 * u)
+
+                # Warm Rose-Champagne inner core cube + bright pearl bead
+                v_core = project_tesseract_free_fast(gx, gy, sc_4d * 0.40, -rxw * 1.1, ryz + 0.32, rot_xz=0.44, d4=3.55, d3=5.35)
+                for c0, c1 in cube3d_e:
+                    va, vb = v_core[c0], v_core[c1]
+                    adapter.line(va[0], va[1], vb[0], vb[1], c_rose[0], c_rose[1], c_rose[2], int(ga * 0.94), 0.95)
+                adapter.circle(gx, gy, max(1.1, sc_4d * 0.16), c_pearl[0], c_pearl[1], c_pearl[2], int(ga * 0.95), True)
+            elif has_poly:
+                # Crisp dark-rimmed faceted cut-glass shards sparkling along outer wake envelope
+                _, _, nx, ny = _segment_normal(pts, i)
+                side = 1.0 if (slot % 2 == 0) else -1.0
+                sx = gx + nx * side * (3.2 + 5.8 * (1.0 - life))
+                sy = gy + ny * side * (3.2 + 5.8 * (1.0 - life))
+                sr = (2.6 + 1.4 * _hash(slot, 6.1)) * (0.45 + 0.55 * life)
+                sc_col = c_aqua if (slot % 3 != 0) else c_rose
+                adapter.poly([(sx, sy - sr), (sx + sr * 0.68, sy), (sx, sy + sr), (sx - sr * 0.68, sy)], c_obs[0], c_obs[1], c_obs[2], int(ga * 0.90))
+                adapter.poly([(sx, sy - sr * 0.66), (sx + sr * 0.44, sy), (sx, sy + sr * 0.66), (sx - sr * 0.44, sy)], sc_col[0], sc_col[1], sc_col[2], ga)
+                adapter.poly([(sx, sy - sr * 0.34), (sx + sr * 0.22, sy), (sx, sy + sr * 0.34), (sx - sr * 0.22, sy)], c_white[0], c_white[1], c_white[2], ga)
         return

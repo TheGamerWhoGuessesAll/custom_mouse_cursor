@@ -1431,14 +1431,14 @@ class CursorStudioApp(tk.Tk):
                 self.dismantle_trail_wrap.pack(fill="x", pady=(0, 8), after=self.seg_trail)
             self.btn_dismantle_trail_exclusive.configure(
                 command=lambda: self._on_trail_style_change("hypercube_trail"),
-                text="4D Hypercube Wake — Spinning Wireframe Ghosts  [ACTIVE]"
+                text="4D Infinity-Mirror Wake — Cut-Glass Ribbon & Crystal Echoes  [ACTIVE]"
                 if active
-                else "4D Hypercube Wake  (4D Tesseract Exclusive)",
-                bg="#161b3a" if active else "#111528",
-                fg="#ffffff" if active else "#93c5fd",
-                activebackground="#232b59",
+                else "4D Infinity-Mirror Wake  (4D Tesseract Exclusive)",
+                bg="#102234" if active else "#0c1824",
+                fg="#ffffff" if active else "#9ceeff",
+                activebackground="#193550",
                 highlightthickness=2 if active else 1,
-                highlightbackground="#7b4dff" if active else "#312e81",
+                highlightbackground="#58e8ff" if active else "#214b66",
             )
         else:
             if self.dismantle_trail_wrap.winfo_ismapped():
