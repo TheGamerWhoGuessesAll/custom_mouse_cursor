@@ -8,7 +8,7 @@ import sys
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from cursor_config import load_config, hex_to_rgb_tuple
+from cursor_config import load_config, hex_to_rgb_tuple, is_standalone_shape_cfg
 from tesseract_4d_math import (
     EDGES_4D,
     FACES_4D,
@@ -40,8 +40,12 @@ def hex_to_np(hex_str: str) -> np.ndarray:
 
 
 def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
-    if isinstance(cfg, dict) and cfg.get("border_style") == "hypercube_4d":
-        return (16, 16)
+    if isinstance(cfg, dict):
+        bstyle = cfg.get("border_style")
+        if bstyle == "hypercube_4d":
+            return (16, 16)
+        if bstyle == "event_horizon":
+            return (15, 15)
     return (4, 4)
 
 
@@ -2322,6 +2326,127 @@ def render_hypercube_4d_cursor(
     return im_out if ss == size else im_out.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def render_black_hole_cursor(
+    size: int,
+    mode: str,
+    phase: float,
+    c_near_np: np.ndarray,
+    c_far_np: np.ndarray,
+    c_core_np: np.ndarray,
+    c_body_np: np.ndarray,
+) -> Image.Image:
+    """Render an asymmetric Interstellar Gargantua Black Hole with warped accretion disc & photon-cusp pointer."""
+    ss = min(512, max(96, size * 2))
+    sf = ss / 64.0
+    tau = 2.0 * math.pi
+    t_ph = (phase % 1.0) * tau
+    gx, gy = _get_tesseract_grid(ss)
+
+    is_busy = (mode == "busy")
+    if is_busy:
+        cx, cy = ss * 0.5, ss * 0.5
+        r_eh = 7.6 * sf
+        tilt = -0.35 + 0.14 * math.sin(t_ph)
+    else:
+        cx, cy = 36.5 * sf, 36.5 * sf
+        r_eh = 8.3 * sf
+        tilt = -0.44 + (0.06 if mode == "hand" else 0.0)
+
+    c_void = np.array([0.014, 0.007, 0.022], dtype=np.float32)
+    c_gold = np.clip(c_near_np.astype(np.float32) * 0.35 + np.array([1.00, 0.78, 0.34], dtype=np.float32) * 0.65, 0.0, 1.0)
+    c_crimson = np.clip(c_far_np.astype(np.float32) * 0.35 + np.array([0.96, 0.24, 0.04], dtype=np.float32) * 0.65, 0.0, 1.0)
+    c_hot = np.clip(c_core_np.astype(np.float32) * 0.35 + np.array([1.00, 0.96, 0.88], dtype=np.float32) * 0.65, 0.0, 1.0)
+
+    dx = gx - cx
+    dy = gy - cy
+    r_sph = np.sqrt(dx * dx + dy * dy) + 1e-6
+
+    ca, sa = math.cos(tilt), math.sin(tilt)
+    dx_d = dx * ca + dy * sa
+    dy_d = -dx * sa + dy * ca
+    # Relativistic foreshortened accretion disc plane (squash factor 0.27)
+    dy_sq = dy_d / 0.27
+    r_disc = np.sqrt(dx_d * dx_d + dy_sq * dy_sq) + 1e-6
+    ang_d = np.arctan2(dy_sq, dx_d)
+
+    # Keplerian differential rotation: inner rings spin faster than outer rings (integer multiples -> 0 seam!)
+    rn = r_disc / r_eh
+    spiral = (
+        0.52 * (0.5 + 0.5 * np.sin(ang_d * 2.0 + 11.5 / (rn + 0.45) - t_ph * 2.0))
+        + 0.48 * (0.5 + 0.5 * np.cos(ang_d * 3.0 - 17.0 / (rn + 0.60) - t_ph))
+    )
+    disc_rad_prof = np.exp(-(((rn - 1.72) / 0.78) ** 2)) * smoothstep(0.92, 1.24, rn)
+    # Relativistic Doppler beaming: approaching upper-left side blazes bright white-gold; receding side shifts molten orange-red
+    doppler = np.clip(0.76 - 0.46 * (dx_d / r_disc), 0.28, 1.22)
+    disc_int = np.clip(disc_rad_prof * (0.45 + 0.75 * spiral) * doppler, 0.0, 1.25)
+    hot_mix = np.clip((doppler - 0.55) * 1.15 * (0.4 + 0.6 * spiral), 0.0, 1.0)[..., None]
+    disc_col = c_crimson[None, None, :] * (1.0 - hot_mix) + c_gold[None, None, :] * hot_mix
+    disc_col = np.clip(disc_col + c_hot[None, None, :] * (np.maximum(0.0, disc_int - 0.65) * 0.85)[..., None], 0.0, 1.0)
+
+    # Gravitational Lensing Einstein Halo (wraps over top & bottom poles of the event horizon!)
+    rsn = r_sph / r_eh
+    pole_w = np.clip((np.abs(dy_d) / r_sph) ** 0.72, 0.12, 1.0)
+    halo_swirl = 0.5 + 0.5 * np.sin(np.arctan2(dy_d, dx_d) * 3.0 + rsn * 4.5 - t_ph)
+    halo_int = np.exp(-(((rsn - 1.16) / 0.34) ** 2)) * pole_w * (0.58 + 0.42 * halo_swirl)
+    halo_col = c_crimson * 0.38 + c_gold * 0.62
+
+    canvas = np.zeros((ss, ss, 4), dtype=np.float32)
+
+    def _over(rgb: np.ndarray, a: np.ndarray) -> None:
+        m = np.clip(a, 0.0, 1.0)
+        inv = 1.0 - m
+        canvas[..., :3] = canvas[..., :3] * inv[..., None] + rgb * m[..., None]
+        canvas[..., 3] = canvas[..., 3] + (1.0 - canvas[..., 3]) * m
+
+    def _glow(rgb: np.ndarray, a: np.ndarray) -> None:
+        g = np.clip(a, 0.0, 1.0)
+        canvas[..., :3] = np.clip(canvas[..., :3] + rgb * g[..., None], 0.0, 1.0)
+        canvas[..., 3] = np.clip(canvas[..., 3] + g * 0.90, 0.0, 1.0)
+
+    # 1. Dark Space-Corona Backing behind disc & halo (ensures blazing gold-white arcs pop on #ffffff!)
+    corona_m = np.clip(np.maximum(disc_int * 1.15, halo_int * 1.15), 0.0, 1.0)
+    _over(c_void[None, None, :], smoothstep(0.06, 0.38, corona_m) * 0.92)
+
+    # 2. Back Half of Accretion Disc + Einstein Lensing Halo (behind black hole sphere)
+    back_mask = smoothstep(0.14 * r_eh, -0.14 * r_eh, dy_d)
+    _glow(halo_col[None, None, :], halo_int * 0.88)
+    _glow(disc_col, disc_int * back_mask * 0.95)
+
+    # 3. Solid Pitch-Black Event Horizon Void (#000000) + Razor Blazing Photon Sphere Rim
+    eh_mask = 1.0 - smoothstep(r_eh * 0.94, r_eh * 1.04, r_sph)
+    _over(np.zeros((1, 1, 3), dtype=np.float32), eh_mask)
+    photon_ring = np.exp(-(((r_sph - r_eh * 1.03) / max(0.32, 0.42 * sf)) ** 2))
+    _glow(c_hot[None, None, :], photon_ring * 0.96)
+
+    # 4. Front Half of Tilted Accretion Disc sweeping IN FRONT OF the Black Hole!
+    front_mask = smoothstep(-0.12 * r_eh, 0.16 * r_eh, dy_d)
+    _over(c_void[None, None, :], np.clip(disc_int * front_mask * 1.25, 0.0, 0.82) * eh_mask)
+    _glow(disc_col, disc_int * front_mask * 1.05)
+
+    # 5. Relativistic Polar Photon-Jet Spearhead (emerges cleanly from Photon Ring to click tip (15, 15)!)
+    if not is_busy:
+        tx, ty = 15.0 * sf, 15.0 * sf
+        d_jet, t_jet = _sd_seg_param(gx, gy, tx, ty, cx - 6.0 * sf, cy - 6.0 * sf)
+        jet_rad = (0.45 + 1.95 * (t_jet ** 1.25)) * sf
+        outside_eh = smoothstep(r_eh * 0.95, r_eh * 1.10, r_sph)
+        # Dark obsidian contrast sheath + golden inner jet + white-hot relativistic core lance
+        jet_rim = (1.0 - smoothstep(jet_rad * 0.80, jet_rad * 1.40, d_jet)) * outside_eh
+        jet_gold = (1.0 - smoothstep(jet_rad * 0.34, jet_rad * 0.88, d_jet)) * outside_eh
+        jet_core = (1.0 - smoothstep(jet_rad * 0.08, jet_rad * 0.44, d_jet)) * outside_eh
+        _over(c_void[None, None, :], jet_rim * 0.95)
+        _over(c_gold[None, None, :], jet_gold * 0.92)
+        _glow(c_hot[None, None, :], jet_core * 0.98)
+
+        # Tiny 4-point optical photon glint strictly at pointer apex (15, 15)
+        dx_t, dy_t = gx - tx, gy - ty
+        r2_t = dx_t * dx_t + dy_t * dy_t
+        fl_t = np.exp(-((np.minimum(np.abs(dx_t), np.abs(dy_t)) / max(0.18, 0.24 * sf)) ** 2)) * np.exp(-r2_t / ((2.6 * sf) ** 2))
+        _glow(c_hot[None, None, :], fl_t * 0.82 + np.exp(-r2_t / max(0.18, (0.50 * sf) ** 2)) * 0.95)
+
+    im_out = Image.fromarray((np.clip(canvas, 0.0, 1.0) * 255.0).astype(np.uint8))
+    return im_out if ss == size else im_out.resize((size, size), Image.Resampling.LANCZOS)
+
+
 def render_violent_prism_frame(
     size: int,
     frame_idx: int,
@@ -2395,6 +2520,8 @@ def render_violent_prism_frame(
     if mode == "busy":
         if border_style == "hypercube_4d":
             return render_hypercube_4d_cursor(size, "busy", phase, c_border_neon, c_outline, c_core, c_body)
+        if border_style == "event_horizon":
+            return render_black_hole_cursor(size, "busy", phase, c_border_neon, c_outline, c_core, c_body)
         cx, cy = 0.50, 0.50
         dx, dy = x - cx, y - cy
         r = np.sqrt(dx * dx + dy * dy) + 1e-8
@@ -2460,7 +2587,7 @@ def render_violent_prism_frame(
         "midpoint_lightning": midpoint_lightning,
         "chrono_mode": cfg.get("_chrono_mode", "normal"),
     }
-    active_addons = [] if border_style == "hypercube_4d" else [a for a in (cfg.get("addons") or []) if a and a != "none"]
+    active_addons = [] if is_standalone_shape_cfg(cfg) else [a for a in (cfg.get("addons") or []) if a and a != "none"]
     eff_vis, eff_f, x_pat, y_pat, sd_eff, addon_state = apply_addon_physics(
         active_addons, mode, x, y, sd_blade, vis_phase, f_phase, tau, geo, addon_helpers
     )
@@ -2492,11 +2619,15 @@ def render_violent_prism_frame(
             vis_phase, tau, border_fade, c_outline, c_pattern, c_core, geo, obsidian, addon_state, addon_helpers,
         )
 
-    # 4D TESSERACT REDEFINED POINTER SHAPE (arrow, hand, help) — skips flat triangle polygon!
+    # STANDALONE IRREGULAR POINTER SHAPES (4D Tesseract, Black Hole Singularity) — skip flat triangle polygon!
     if border_style == "hypercube_4d":
         hc_im = render_hypercube_4d_cursor(size, mode, phase, c_border_neon, c_outline, c_core, c_body)
         hc_arr = np.asarray(hc_im, dtype=np.float32) / 255.0
         canvas = alpha_over(canvas, hc_arr[..., :3], hc_arr[..., 3])
+    elif border_style == "event_horizon":
+        bh_im = render_black_hole_cursor(size, mode, phase, c_border_neon, c_outline, c_core, c_body)
+        bh_arr = np.asarray(bh_im, dtype=np.float32) / 255.0
+        canvas = alpha_over(canvas, bh_arr[..., :3], bh_arr[..., 3])
     else:
         # 1-3. Interior Pattern (2-4 color multi-tone or classic) + Pattern Synergy + Styled Perimeter Border
         body_alpha = 1.0 - smoothstep(-0.003, 0.004, sd_eff)
@@ -2763,7 +2894,7 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
                 elif cfg.get("border_style") == "prism_refract":
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
-                elif cfg.get("border_style") == "hypercube_4d":
+                elif cfg.get("border_style") in ("hypercube_4d", "event_horizon"):
                     n_frames = 60 if mode == "arrow" else 36
                     jif_rate = 2  # Smooth 30 FPS 2.0s cycle, fast build!
                 elif any(a in ("chrono_pendulum", "frost_crystal", "shrine_torii", "orbital_satellites") for a in (cfg.get("addons") or [])):
@@ -2773,7 +2904,7 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
                     n_frames = 90
                     jif_rate = 1
             elif mode in ("busy", "ibeam"):
-                if cfg.get("border_style") == "hypercube_4d" and mode == "busy":
+                if cfg.get("border_style") in ("hypercube_4d", "event_horizon") and mode == "busy":
                     n_frames = 36
                     jif_rate = 2
                 else:
@@ -2788,7 +2919,7 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
 
         target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
         ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
-        direct_4d = (cfg.get("border_style") == "hypercube_4d") and (mode in ("arrow", "hand", "help", "busy"))
+        direct_4d = cfg.get("border_style") in ("hypercube_4d", "event_horizon") and (mode in ("arrow", "hand", "help", "busy"))
         render_px = ani_px if direct_4d else (64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256)))
         shx = max(0, min(ani_px - 1, round(hx * ani_px / 64.0)))
         shy = max(0, min(ani_px - 1, round(hy * ani_px / 64.0)))

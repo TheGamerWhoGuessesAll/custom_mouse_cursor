@@ -66,6 +66,7 @@ VALID_BORDER_STYLES = (
     "double_rail",
     "prism_wave",
     "hypercube_4d",
+    "event_horizon",
 )
 VALID_TRAIL_STYLES = (
     "laser",
@@ -94,6 +95,7 @@ VALID_TRAIL_STYLES = (
     "dismantle_slash",
     "prism_beam",
     "hypercube_trail",
+    "event_horizon_wake",
     "none",
 )
 VALID_RIPPLE_STYLES = (
@@ -124,8 +126,19 @@ VALID_RIPPLE_STYLES = (
     "cleave_impact",
     "prism_shatter",
     "tesseract_collapse",
+    "singularity_collapse",
     "none",
 )
+
+
+def is_standalone_shape_cfg(cfg: dict | None) -> bool:
+    """True for custom-geometry presets that replace the pointer polygon and disable Pattern/Add-ons."""
+    if not isinstance(cfg, dict):
+        return False
+    return (
+        cfg.get("border_style") in ("hypercube_4d", "event_horizon")
+        or cfg.get("preset") in ("tesseract_4d", "black_hole")
+    )
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "preset": "cyber_prism",
@@ -208,6 +221,23 @@ PRESETS: dict[str, dict[str, Any]] = {
         "default_trail_style": "hypercube_trail",
         "default_ripple_style": "tesseract_collapse",
         "signature": "Infinity-Mirror Optical Crystal 4D Hypercube (Vertex-Locked)",
+    },
+    "black_hole": {
+        "label": "Black Hole",
+        "primary_color": "#ff6e1a",
+        "secondary_color": "#ffd078",
+        "border_color": "#ffd078",
+        "border_color_2": "#ff4d00",
+        "border_style": "event_horizon",
+        "inside_colors": ["#fff8e8", "#ffd078", "#ff6e1a", "#08030c"],
+        "core_color": "#fff8e8",
+        "body_color": "#020104",
+        "trail_color": "#ffbe55",
+        "ripple_color": "#ffd078",
+        "ripple_right_color": "#ff521b",
+        "default_trail_style": "event_horizon_wake",
+        "default_ripple_style": "singularity_collapse",
+        "signature": "Warped Relativistic Accretion Disc & Event Horizon (Photon-Cusp Tip)",
     },
     "solar_gold": {
         "label": "Solar Gold",
@@ -704,7 +734,7 @@ def sanitize_config(raw: dict[str, Any] | None) -> dict[str, Any]:
     except (TypeError, ValueError):
         pass
     raw_addons = raw.get("addons")
-    if cfg.get("border_style") == "hypercube_4d" or cfg.get("preset") == "tesseract_4d":
+    if is_standalone_shape_cfg(cfg):
         cfg["addons"] = []
     elif isinstance(raw_addons, list):
         clean_ad: list[str] = []
@@ -715,21 +745,25 @@ def sanitize_config(raw: dict[str, Any] | None) -> dict[str, Any]:
         cfg["addons"] = clean_ad
     if raw.get("trail_style") in VALID_TRAIL_STYLES:
         cfg["trail_style"] = raw["trail_style"]
-    # dismantle_slash is strictly exclusive to Crimson Katana; prism_beam to Cyber Prism; hypercube_trail to 4D Tesseract
+    # Exclusive trails
     if cfg["trail_style"] == "dismantle_slash" and cfg["preset"] != "crimson_katana":
         cfg["trail_style"] = "laser"
     if cfg["trail_style"] == "prism_beam" and cfg["preset"] != "cyber_prism":
         cfg["trail_style"] = "laser"
     if cfg["trail_style"] == "hypercube_trail" and cfg["preset"] != "tesseract_4d":
         cfg["trail_style"] = "laser"
+    if cfg["trail_style"] == "event_horizon_wake" and cfg["preset"] != "black_hole":
+        cfg["trail_style"] = "laser"
     if raw.get("ripple_style") in VALID_RIPPLE_STYLES:
         cfg["ripple_style"] = raw["ripple_style"]
-    # cleave_impact strictly to Crimson Katana; prism_shatter to Cyber Prism; tesseract_collapse to 4D Tesseract
+    # Exclusive ripples
     if cfg["ripple_style"] == "cleave_impact" and cfg["preset"] != "crimson_katana":
         cfg["ripple_style"] = "subtle"
     if cfg["ripple_style"] == "prism_shatter" and cfg["preset"] != "cyber_prism":
         cfg["ripple_style"] = "subtle"
     if cfg["ripple_style"] == "tesseract_collapse" and cfg["preset"] != "tesseract_4d":
+        cfg["ripple_style"] = "subtle"
+    if cfg["ripple_style"] == "singularity_collapse" and cfg["preset"] != "black_hole":
         cfg["ripple_style"] = "subtle"
 
     cfg["trail_length"] = round(_clean_float(raw.get("trail_length"), 0.08, 0.55, cfg["trail_length"]), 2)

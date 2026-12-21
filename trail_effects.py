@@ -985,3 +985,86 @@ def draw_trail(
                     adapter.line(sx - fl, sy, sx + fl, sy, c_white[0], c_white[1], c_white[2], int(ga * 0.90), 0.9)
                     adapter.line(sx, sy - fl, sx, sy + fl, c_ice[0], c_ice[1], c_ice[2], int(ga * 0.85), 0.9)
         return
+
+    # 27. GRAVITATIONAL LENSING WAKE (Black Hole Exclusive: Helical Accretion Streams & Micro-Singularities)
+    if style == "event_horizon_wake":
+        sp = _smooth_spline(pts, sub=2)
+        ns = len(sp)
+        if ns < 2:
+            return
+        c_void = (8, 4, 14)
+        c_gold = (255, 206, 112)
+        c_amber = (255, 108, 24)
+        c_crimson = (165, 28, 6)
+        c_hot = (255, 248, 232)
+
+        # 1. Helical spaghettified accretion streams (white-gold core + molten crimson-orange twisted plasma orbiters)
+        for i in range(ns - 1):
+            x0, y0, t0 = sp[i]
+            x1, y1, t1 = sp[i + 1]
+            if math.hypot(x1 - x0, y1 - y0) < 0.4:
+                continue
+            life = max(0.0, 1.0 - (now - 0.5 * (t0 + t1)) / max_age)
+            if life <= 0.04:
+                continue
+            u_prog = i / max(1, ns - 1)
+            taper = math.sin(max(0.02, min(0.98, u_prog)) * math.pi) ** 0.52
+            a = int(244 * (life ** 1.02) * taper * opacity)
+            if a < 8:
+                continue
+
+            _, _, nx0, ny0 = _segment_normal(sp, i)
+            _, _, nx1, ny1 = _segment_normal(sp, i + 1)
+            ax0, ay0, ax1, ay1 = x0 - ox, y0 - oy, x1 - ox, y1 - oy
+
+            ph0 = t0 * 14.0
+            ph1 = t1 * 14.0
+            amp = 5.4 * taper * (0.45 + 0.55 * life)
+            s0, s1 = math.sin(ph0) * amp, math.sin(ph1) * amp
+            c0, c1 = math.cos(ph0) * (amp * 0.65), math.cos(ph1) * (amp * 0.65)
+
+            # Dark space-void sheath + molten amber helix
+            adapter.line(ax0 + nx0 * s0, ay0 + ny0 * s0, ax1 + nx1 * s1, ay1 + ny1 * s1, c_void[0], c_void[1], c_void[2], int(a * 0.72), 2.3)
+            adapter.line(ax0 + nx0 * s0, ay0 + ny0 * s0, ax1 + nx1 * s1, ay1 + ny1 * s1, c_amber[0], c_amber[1], c_amber[2], int(a * 0.92), 1.25)
+            # Counter-spiral golden stream
+            adapter.line(ax0 - nx0 * c0, ay0 - ny0 * c0, ax1 - nx1 * c1, ay1 - ny1 * c1, c_void[0], c_void[1], c_void[2], int(a * 0.62), 1.8)
+            adapter.line(ax0 - nx0 * c0, ay0 - ny0 * c0, ax1 - nx1 * c1, ay1 - ny1 * c1, c_gold[0], c_gold[1], c_gold[2], int(a * 0.88), 1.0)
+            # Blazing relativistic white-hot spine
+            adapter.line(ax0, ay0, ax1, ay1, c_void[0], c_void[1], c_void[2], int(a * 0.75), 2.4)
+            adapter.line(ax0, ay0, ax1, ay1, c_hot[0], c_hot[1], c_hot[2], a, 1.1)
+
+        # 2. Orbiting Pitch-Black Micro-Singularities ringed by glowing photon spheres + stretched starlight motes
+        seen_slots: set[int] = set()
+        void_count = 0
+        for i in range(n - 2, 0, -1):
+            px0, py0, _ = pts[i - 1]
+            px, py, pt_t = pts[i]
+            if math.hypot(px - px0, py - py0) < 8.0:
+                continue
+            slot = int(pt_t / 0.044)
+            if slot in seen_slots:
+                continue
+            seen_slots.add(slot)
+            life = max(0.0, 1.0 - (now - pt_t) / max_age)
+            if life < 0.18 or life > 0.93:
+                continue
+            ga = int(242 * (life ** 0.95) * opacity)
+            if ga < 12:
+                continue
+            gx, gy = px - ox, py - oy
+            if void_count < 3 and (slot % 3 == 0):
+                void_count += 1
+                rv = (2.8 + 1.4 * _hash(slot, 2.7)) * (0.50 + 0.50 * life)
+                # Golden-amber photon sphere surrounding solid pitch-black micro-horizon
+                adapter.circle(gx, gy, rv + 1.4, c_amber[0], c_amber[1], c_amber[2], int(ga * 0.85), False, 1.4)
+                adapter.circle(gx, gy, rv + 0.4, c_hot[0], c_hot[1], c_hot[2], ga, False, 0.95)
+                adapter.circle(gx, gy, rv, 0, 0, 0, ga, True)
+            else:
+                _, _, nx, ny = _segment_normal(pts, i)
+                side = 1.0 if (slot & 1) == 0 else -1.0
+                drift = (4.0 + 9.0 * _hash(slot, 5.3)) * (1.0 - life)
+                sx, sy = gx + nx * side * drift, gy + ny * side * drift
+                col_s = c_gold if (slot % 2 == 0) else c_crimson
+                adapter.circle(sx, sy, 1.5 * life, c_void[0], c_void[1], c_void[2], int(ga * 0.85), True)
+                adapter.circle(sx, sy, 0.9 * life, col_s[0], col_s[1], col_s[2], ga, True)
+        return

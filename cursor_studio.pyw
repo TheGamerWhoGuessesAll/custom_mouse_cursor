@@ -36,6 +36,7 @@ from cursor_config import (
     get_active_synergies,
     get_theme_synergy_hints,
     hex_to_rgb_tuple,
+    is_standalone_shape_cfg,
     load_config,
     load_user_default,
     save_config,
@@ -109,6 +110,7 @@ BORDER_LABELS = {
     "double_rail": "Outrun Chrome Twin Rails",
     "prism_wave": "3D Braided Aurora Ribbons",
     "hypercube_4d": "4D Hypercube Projection",
+    "event_horizon": "Relativistic Accretion & Event Horizon",
 }
 
 
@@ -249,6 +251,14 @@ def make_border_icon_pil(style: str, c1_hex: str, c2_hex: str, size: int = 16) -
             d.line([o_pts[k], o_pts[(k + 1) % 4]], fill=cd, width=4)
             d.line([o_pts[k], o_pts[(k + 1) % 4]], fill=c1, width=2)
         d.ellipse([2, 2, 8, 8], fill=cw)
+
+    elif style == "event_horizon":
+        # Miniature Gargantua Black Hole icon (tilted golden disc + pitch-black horizon + photon cusp)
+        d.ellipse([6, 6, 26, 26], outline=c1, width=2)
+        d.ellipse([9, 9, 23, 23], fill=(0, 0, 0, 255), outline=cw, width=2)
+        d.line([(3, 21), (29, 11)], fill=c1, width=4)
+        d.line([(3, 21), (29, 11)], fill=cw, width=2)
+        d.ellipse([2, 2, 7, 7], fill=cw)
 
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
@@ -1037,8 +1047,8 @@ class CursorStudioApp(tk.Tk):
                 cursor="hand2",
             )
             b.grid(row=r, column=c, sticky="ew", padx=2, pady=2)
-            b.bind("<Enter>", lambda _e, d=adesc: None if (self.cfg.get("border_style") == "hypercube_4d" or self.cfg.get("preset") == "tesseract_4d") else self.addon_desc_lbl.configure(text=d, fg=TEXT_MAIN))
-            b.bind("<Leave>", lambda _e: None if (self.cfg.get("border_style") == "hypercube_4d" or self.cfg.get("preset") == "tesseract_4d") else self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED))
+            b.bind("<Enter>", lambda _e, d=adesc: None if is_standalone_shape_cfg(self.cfg) else self.addon_desc_lbl.configure(text=d, fg=TEXT_MAIN))
+            b.bind("<Leave>", lambda _e: None if is_standalone_shape_cfg(self.cfg) else self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED))
             self.addon_btns[aid] = b
 
         self.addon_desc_lbl = tk.Label(
@@ -1297,10 +1307,10 @@ class CursorStudioApp(tk.Tk):
             self.var_bgm.set(bool(self.cfg.get("bgm_enabled", True)))
             self._refresh_bgm_button()
             self._refresh_synergy_panel()
-            is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
+            is_standalone = is_standalone_shape_cfg(self.cfg)
             if hasattr(self, "_tab_pointer"):
                 try:
-                    if is_4d:
+                    if is_standalone:
                         if str(self.notebook.select()) == str(self._tab_pointer):
                             self.notebook.select(0)
                         self.notebook.tab(self._tab_pointer, state="hidden")
@@ -1440,6 +1450,21 @@ class CursorStudioApp(tk.Tk):
                 highlightthickness=2 if active else 1,
                 highlightbackground="#58e8ff" if active else "#214b66",
             )
+        elif preset == "black_hole":
+            active = cur_t == "event_horizon_wake"
+            if not self.dismantle_trail_wrap.winfo_ismapped():
+                self.dismantle_trail_wrap.pack(fill="x", pady=(0, 8), after=self.seg_trail)
+            self.btn_dismantle_trail_exclusive.configure(
+                command=lambda: self._on_trail_style_change("event_horizon_wake"),
+                text="Gravitational Lensing Wake — Accretion Helices & Micro-Voids  [ACTIVE]"
+                if active
+                else "Gravitational Lensing Wake  (Black Hole Exclusive)",
+                bg="#281408" if active else "#1a0e06",
+                fg="#ffffff" if active else "#ffd078",
+                activebackground="#3d1e0c",
+                highlightthickness=2 if active else 1,
+                highlightbackground="#ffd078" if active else "#6b3814",
+            )
         else:
             if self.dismantle_trail_wrap.winfo_ismapped():
                 self.dismantle_trail_wrap.pack_forget()
@@ -1492,6 +1517,21 @@ class CursorStudioApp(tk.Tk):
                 highlightthickness=2 if active else 1,
                 highlightbackground="#58e8ff" if active else "#214b66",
             )
+        elif preset == "black_hole":
+            active = cur_r == "singularity_collapse"
+            if not self.cleave_ripple_wrap.winfo_ismapped():
+                self.cleave_ripple_wrap.pack(fill="x", pady=(0, 8), after=self.seg_ripple)
+            self.btn_cleave_ripple_exclusive.configure(
+                command=lambda: self._on_ripple_style_change("singularity_collapse"),
+                text="Hawking Collapse (L-Click) & Quasar Rift (R-Click)  [ACTIVE]"
+                if active
+                else "Hawking Collapse & Quasar Rift  (Black Hole Exclusive)",
+                bg="#281408" if active else "#1a0e06",
+                fg="#ffffff" if active else "#ffd078",
+                activebackground="#3d1e0c",
+                highlightthickness=2 if active else 1,
+                highlightbackground="#ffd078" if active else "#6b3814",
+            )
         else:
             if self.cleave_ripple_wrap.winfo_ismapped():
                 self.cleave_ripple_wrap.pack_forget()
@@ -1530,14 +1570,14 @@ class CursorStudioApp(tk.Tk):
         elif cfg_snap.get("border_style") == "prism_refract":
             n_prev = 180
             self._preview_fps = 60.0
-        elif cfg_snap.get("border_style") == "hypercube_4d":
+        elif cfg_snap.get("border_style") in ("hypercube_4d", "event_horizon"):
             n_prev = 60
             self._preview_fps = 30.0
         else:
             n_prev = 120
             self._preview_fps = 60.0
 
-        direct_4d = (cfg_snap.get("border_style") == "hypercube_4d")
+        direct_4d = cfg_snap.get("border_style") in ("hypercube_4d", "event_horizon")
         src_px = prev_px if direct_4d else (64 if prev_px <= 48 else (96 if prev_px <= 96 else 128))
         if not self._preview_tk_frames:
             p0 = phase_plan[0] if phase_plan is not None else None
@@ -1648,13 +1688,13 @@ class CursorStudioApp(tk.Tk):
             self.cfg["outside_effect"] = "none"
         if p.get("default_trail_style"):
             self.cfg["trail_style"] = p["default_trail_style"]
-        elif self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam", "hypercube_trail"):
+        elif self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam", "hypercube_trail", "event_horizon_wake"):
             self.cfg["trail_style"] = "laser"
         if p.get("default_ripple_style"):
             self.cfg["ripple_style"] = p["default_ripple_style"]
-        elif self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter", "tesseract_collapse"):
+        elif self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter", "tesseract_collapse", "singularity_collapse"):
             self.cfg["ripple_style"] = "subtle"
-        if p.get("border_style") == "hypercube_4d" or key == "tesseract_4d":
+        if is_standalone_shape_cfg(p):
             self.cfg["addons"] = []
         self._sync_ui_from_cfg()
         self._refresh_cursor_preview_cache()
@@ -1673,9 +1713,9 @@ class CursorStudioApp(tk.Tk):
                 self.cfg["preset"] = "custom"
                 if self.cfg.get("outside_effect") == "celestial_cosmos":
                     self.cfg["outside_effect"] = "none"
-                if self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam", "hypercube_trail"):
+                if self.cfg.get("trail_style") in ("dismantle_slash", "prism_beam", "hypercube_trail", "event_horizon_wake"):
                     self.cfg["trail_style"] = "laser"
-                if self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter", "tesseract_collapse"):
+                if self.cfg.get("ripple_style") in ("cleave_impact", "prism_shatter", "tesseract_collapse", "singularity_collapse"):
                     self.cfg["ripple_style"] = "subtle"
             self._sync_ui_from_cfg()
             if is_cursor_part:
@@ -1736,11 +1776,11 @@ class CursorStudioApp(tk.Tk):
         self._apply_size_debounced(new_sz)
 
     def _refresh_addon_buttons(self):
-        is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
-        active_set = set() if is_4d else set(self.cfg.get("addons") or [])
+        is_standalone = is_standalone_shape_cfg(self.cfg)
+        active_set = set() if is_standalone else set(self.cfg.get("addons") or [])
         for aid, btn in self.addon_btns.items():
             on = aid in active_set
-            if is_4d:
+            if is_standalone:
                 btn.configure(
                     state="disabled",
                     bg=BG_ROOT,
@@ -1759,14 +1799,13 @@ class CursorStudioApp(tk.Tk):
                     cursor="hand2",
                 )
         if hasattr(self, "addon_desc_lbl"):
-            if is_4d:
-                self.addon_desc_lbl.configure(text="Add-ons are disabled for the standalone 4D Tesseract theme.", fg=TEXT_MUTED)
+            if is_standalone:
+                self.addon_desc_lbl.configure(text="Add-ons are disabled for standalone custom-geometry themes.", fg=TEXT_MUTED)
             else:
                 self.addon_desc_lbl.configure(text="Hover any add-on for details (1 active at a time).", fg=TEXT_MUTED)
 
     def _toggle_addon(self, addon_id: str):
-        is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
-        if self._syncing or is_4d or addon_id not in VALID_ADDONS:
+        if self._syncing or is_standalone_shape_cfg(self.cfg) or addon_id not in VALID_ADDONS:
             return
         cur = list(self.cfg.get("addons") or [])
         self.cfg["addons"] = [] if addon_id in cur else [addon_id]
@@ -1795,6 +1834,8 @@ class CursorStudioApp(tk.Tk):
             return
         if val == "hypercube_trail" and self.cfg.get("preset") != "tesseract_4d":
             return
+        if val == "event_horizon_wake" and self.cfg.get("preset") != "black_hole":
+            return
         self.cfg["trail_style"] = val
         self.seg_trail.set(val, notify=False, allow_none=True)
         self._refresh_dismantle_trail_exclusive_btn()
@@ -1810,6 +1851,8 @@ class CursorStudioApp(tk.Tk):
         if val == "prism_shatter" and self.cfg.get("preset") != "cyber_prism":
             return
         if val == "tesseract_collapse" and self.cfg.get("preset") != "tesseract_4d":
+            return
+        if val == "singularity_collapse" and self.cfg.get("preset") != "black_hole":
             return
         self.cfg["ripple_style"] = val
         self.seg_ripple.set(val, notify=False, allow_none=True)
@@ -1948,7 +1991,7 @@ class CursorStudioApp(tk.Tk):
     def _get_apply_mode_key(self, cfg: dict) -> str:
         if cfg.get("border_style") == "dismantle":
             return "dismantle"
-        if cfg.get("border_style") == "hypercube_4d":
+        if cfg.get("border_style") in ("hypercube_4d", "event_horizon"):
             return "hypercube_4d"
         if cfg.get("preset") == "celestial_nebula" and cfg.get("outside_effect") == "celestial_cosmos":
             return "celestial"
@@ -2139,7 +2182,7 @@ class CursorStudioApp(tk.Tk):
                     n_frames, dur_ms = 200, 50  # Full 10.0s loop @ 20 FPS (clean Discord file size!)
                 elif (
                     (preset == "celestial_nebula" and cfg_snap.get("outside_effect") == "celestial_cosmos")
-                    or bstyle in ("prism_refract", "hypercube_4d")
+                    or bstyle in ("prism_refract", "hypercube_4d", "event_horizon")
                 ):
                     n_frames, dur_ms = 120, 33  # Full 4.0s loop @ 30 FPS
                 else:
@@ -2168,7 +2211,7 @@ class CursorStudioApp(tk.Tk):
                     cd.text((12, 10), header_title, fill=accent_rgb)
                     cd.text((card_w - 64, 10), f"{n_frames * dur_ms / 1000.0:.1f}s LOOP", fill=(140, 160, 195))
 
-                    _gif_dither = Image.Dither.FLOYDSTEINBERG if bstyle == "hypercube_4d" else Image.Dither.NONE
+                    _gif_dither = Image.Dither.FLOYDSTEINBERG if bstyle in ("hypercube_4d", "event_horizon") else Image.Dither.NONE
 
                     def _r_dark(idx: int) -> Image.Image:
                         im = render_violent_prism_frame(render_sz, idx, n_frames, mode=export_mode, cfg=cfg_snap)
@@ -2403,8 +2446,7 @@ class CursorStudioApp(tk.Tk):
             self._check_bgm_focus()
 
         # Chronoweave scheduler: 3 independent random 20-30s time anomalies (rewind / overdrive / dilate)
-        is_4d = (self.cfg.get("border_style") == "hypercube_4d") or (self.cfg.get("preset") == "tesseract_4d")
-        active_addons = [] if is_4d else [a for a in (self.cfg.get("addons") or []) if a and a != "none"]
+        active_addons = [] if is_standalone_shape_cfg(self.cfg) else [a for a in (self.cfg.get("addons") or []) if a and a != "none"]
         chrono_on = ("chrono_pendulum" in active_addons)
         chrono_mode, chrono_prog, speed_mult = "normal", 0.0, 1.0
         if chrono_on:

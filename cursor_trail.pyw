@@ -560,9 +560,9 @@ def render_effects(
                 continue
             draw_ripple(adapter, rx - left, ry - top, t, ripple_style, col_rgb, ripple_max_rad, ripple_op, seed_val=born)
 
-    # 2. Active Add-on live desktop motion & click behaviors (disabled on 4D Tesseract)
-    is_4d = (cfg.get("border_style") == "hypercube_4d") or (cfg.get("preset") == "tesseract_4d")
-    active_addons = [] if is_4d else [a for a in (cfg.get("addons") or []) if a and a != "none"]
+    # 2. Active Add-on live desktop motion & click behaviors (disabled on standalone irregular shapes)
+    from cursor_config import is_standalone_shape_cfg
+    active_addons = [] if is_standalone_shape_cfg(cfg) else [a for a in (cfg.get("addons") or []) if a and a != "none"]
     if active_addons:
         p_rgb = hex_to_rgb_tuple(cfg.get("primary_color", "#00ebff"))
         s_rgb = hex_to_rgb_tuple(cfg.get("secondary_color", "#00ebff"))

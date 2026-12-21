@@ -826,3 +826,100 @@ def draw_ripple(
             for vx, vy, dm, _ in sorted(v_out, key=lambda v: v[2])[-4:]:
                 adapter.circle(vx, vy, 1.20, c_white[0], c_white[1], c_white[2], int(a_l * 0.92), True)
         return
+
+    # 28. GARGANTUA SINGULARITY COLLAPSE & QUASAR RIFT (Black Hole Exclusive)
+    if style == "singularity_collapse":
+        is_quasar = (cr > 200 and cg < 145 and cb < 90)
+        c_void = (8, 4, 14)
+        c_gold = (255, 208, 118)
+        c_amber = (255, 102, 22)
+        c_crimson = (168, 28, 6)
+        c_hot = (255, 248, 232)
+
+        def _draw_tilted_ellipse(cx_e: float, cy_e: float, rx: float, ry: float, tilt_a: float, col: tuple[int, int, int], alpha_e: int, w_e: float, steps: int = 24) -> None:
+            if alpha_e < 6 or rx < 0.5:
+                return
+            ca, sa = math.cos(tilt_a), math.sin(tilt_a)
+            pts_e: list[tuple[float, float]] = []
+            for k in range(steps):
+                ang = (k / steps) * 2.0 * math.pi
+                px_l = math.cos(ang) * rx
+                py_l = math.sin(ang) * ry
+                pts_e.append((cx_e + px_l * ca - py_l * sa, cy_e + px_l * sa + py_l * ca))
+            for k in range(steps):
+                p0, p1 = pts_e[k], pts_e[(k + 1) % steps]
+                adapter.line(p0[0], p0[1], p1[0], p1[1], c_void[0], c_void[1], c_void[2], int(alpha_e * 0.72), w_e + 1.4)
+                adapter.line(p0[0], p0[1], p1[0], p1[1], col[0], col[1], col[2], alpha_e, w_e)
+
+        if is_quasar:
+            # RIGHT-CLICK: Full Tilted Gargantua Accretion Disc + Twin Relativistic Polar Quasar Jets!
+            a_r = int(250 * ((1.0 - t) ** 0.82) * opacity)
+            tilt_q = -0.44 + t * 0.25
+            r_eh = (5.0 + max_rad * 0.22 * math.sin(min(1.0, t * 1.1) * math.pi * 0.7)) * (1.0 - t * 0.25)
+            r_disc = 10.0 + max_rad * (1.28 * ease)
+
+            # 1. Twin Blazing Relativistic Polar Quasar Jets perpendicular to disc tilt!
+            if hasattr(adapter, "poly"):
+                jet_ang = tilt_q - math.pi * 0.5
+                for sg in (-1.0, 1.0):
+                    ja = jet_ang + (0.0 if sg > 0 else math.pi)
+                    ca_j, sa_j = math.cos(ja), math.sin(ja)
+                    nx_j, ny_j = -sa_j, ca_j
+                    r0 = r_eh * 0.9
+                    r1 = r0 + max_rad * (1.85 * (1.0 - t * 0.32))
+                    hw = 2.6 * (1.0 - t * 0.55)
+                    mx, my = lx + ca_j * (0.5 * (r0 + r1)), ly + sa_j * (0.5 * (r0 + r1))
+                    adapter.poly(
+                        [(lx + ca_j * r0, ly + sa_j * r0), (mx + nx_j * (hw + 1.3), my + ny_j * (hw + 1.3)),
+                         (lx + ca_j * r1, ly + sa_j * r1), (mx - nx_j * (hw + 1.3), my - ny_j * (hw + 1.3))],
+                        c_void[0], c_void[1], c_void[2], int(a_r * 0.88),
+                    )
+                    adapter.poly(
+                        [(lx + ca_j * r0, ly + sa_j * r0), (mx + nx_j * hw, my + ny_j * hw),
+                         (lx + ca_j * r1, ly + sa_j * r1), (mx - nx_j * hw, my - ny_j * hw)],
+                        c_amber[0], c_amber[1], c_amber[2], a_r,
+                    )
+                    adapter.poly(
+                        [(lx + ca_j * (r0 + 2.0), ly + sa_j * (r0 + 2.0)), (mx + nx_j * (hw * 0.45), my + ny_j * (hw * 0.45)),
+                         (lx + ca_j * (r1 - 2.0), ly + sa_j * (r1 - 2.0)), (mx - nx_j * (hw * 0.45), my - ny_j * (hw * 0.45))],
+                        c_hot[0], c_hot[1], c_hot[2], a_r,
+                    )
+
+            # 2. Gravitational Lensing Halo Ring + Outer & Inner Tilted Accretion Disc
+            _draw_tilted_ellipse(lx, ly, r_disc * 0.82, r_disc * 0.24, tilt_q, c_amber, int(a_r * 0.85), 1.65)
+            _draw_tilted_ellipse(lx, ly, r_disc * 0.56, r_disc * 0.16, tilt_q, c_gold, int(a_r * 0.94), 1.35)
+            adapter.circle(lx, ly, r_eh * 1.38, c_void[0], c_void[1], c_void[2], int(a_r * 0.72), False, 2.2)
+            adapter.circle(lx, ly, r_eh * 1.38, c_gold[0], c_gold[1], c_gold[2], int(a_r * 0.92), False, 1.15)
+
+            # 3. Pitch-Black Event Horizon Void (#000000) + Razor Photon Sphere
+            adapter.circle(lx, ly, r_eh, 0, 0, 0, a_r, True)
+            adapter.circle(lx, ly, r_eh * 1.06, c_hot[0], c_hot[1], c_hot[2], a_r, False, 1.25)
+
+            # 4. Orbiting Molten Tidal Shards flung outward
+            for k in range(8):
+                ang_s = t * 2.4 + k * (math.pi * 0.25) + _hash(k, seed_val) * 0.35
+                dist_s = max_rad * (0.45 + 0.88 * (t ** 0.68))
+                sx, sy = lx + math.cos(ang_s) * dist_s, ly + math.sin(ang_s) * dist_s
+                col_k = c_gold if k % 2 == 0 else c_crimson
+                adapter.circle(sx, sy, 2.1 * (1.0 - t * 0.45), c_void[0], c_void[1], c_void[2], int(a_r * 0.88), True)
+                adapter.circle(sx, sy, 1.3 * (1.0 - t * 0.45), col_k[0], col_k[1], col_k[2], a_r, True)
+        else:
+            # LEFT-CLICK: Hawking Singularity Implosion + Golden Photon Lensing Pulse + Polar Needle Flash
+            a_l = int(248 * ((1.0 - t) ** 0.86) * opacity)
+            # Outer golden gravitational wave ring expanding cleanly
+            rad_ring = 5.0 + max_rad * (0.95 * ease)
+            adapter.circle(lx, ly, rad_ring, c_void[0], c_void[1], c_void[2], int(a_l * 0.78), False, 2.4)
+            adapter.circle(lx, ly, rad_ring, c_amber[0], c_amber[1], c_amber[2], int(a_l * 0.90), False, 1.25)
+            _draw_tilted_ellipse(lx, ly, rad_ring * 1.12, rad_ring * 0.30, -0.42 + t * 0.4, c_gold, int(a_l * 0.92), 1.20)
+
+            # Imploding pitch-black event horizon collapsing to zero
+            r_void = max(0.8, (max_rad * 0.36) * (1.0 - t * 0.88))
+            adapter.circle(lx, ly, r_void, 0, 0, 0, a_l, True)
+            adapter.circle(lx, ly, r_void + 0.8, c_hot[0], c_hot[1], c_hot[2], a_l, False, 1.15)
+
+            if t < 0.38:
+                fa = int(246 * (1.0 - t / 0.38) * opacity)
+                fl = max_rad * (0.95 * (1.0 - t / 0.38))
+                adapter.line(lx - fl, ly - fl * 0.4, lx + fl, ly + fl * 0.4, c_void[0], c_void[1], c_void[2], int(fa * 0.70), 2.1)
+                adapter.line(lx - fl, ly - fl * 0.4, lx + fl, ly + fl * 0.4, c_hot[0], c_hot[1], c_hot[2], fa, 1.1)
+        return
