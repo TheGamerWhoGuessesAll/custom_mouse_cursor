@@ -712,105 +712,117 @@ def draw_ripple(
             return verts
 
         if is_rift:
-            # RIGHT-CLICK: Full Multi-Generation Infinity-Mirror 4D Unfold with Corner Pocket Mirrors & Rose Core
-            sc_out = 5.4 + (max_rad * 0.68) * ease
-            a_r = int(250 * ((1.0 - t) ** 0.88) * opacity)
-            rxw = t * 2.10 + _hash(1, seed_val) * 1.1
-            ryz = -t * 1.62 + 0.56
+            # RIGHT-CLICK: SHOWSTOPPER MIRROR-DIMENSION REALITY FRACTURE (Kaleidoscope Portals + 6 Rift Blades + 4D Mirrors)
+            sc_out = 6.2 + (max_rad * 0.82) * ease
+            a_r = int(252 * ((1.0 - t) ** 0.82) * opacity)
+            rxw = t * 2.25 + _hash(1, seed_val) * 1.1
+            ryz = -t * 1.72 + 0.56
 
-            # Outer cut-glass 4D obsidian hull + recessed wall frames
+            # 1. Counter-rotating Kaleidoscopic Mirror-Dimension Octagon Portal Frame
+            if hasattr(adapter, "poly") and a_r >= 14:
+                rad_oct = max_rad * (0.65 + 1.15 * ease)
+                oct1 = [(lx + math.cos(t * 0.7 + k * math.pi * 0.25) * rad_oct, ly + math.sin(t * 0.7 + k * math.pi * 0.25) * rad_oct) for k in range(8)]
+                oct2 = [(lx + math.cos(-t * 0.9 + k * math.pi * 0.25) * (rad_oct * 0.76), ly + math.sin(-t * 0.9 + k * math.pi * 0.25) * (rad_oct * 0.76)) for k in range(8)]
+                _draw_poly(adapter, oct1, c_aqua[0], c_aqua[1], c_aqua[2], int(a_r * 0.72), 1.35)
+                _draw_poly(adapter, oct2, c_rose[0], c_rose[1], c_rose[2], int(a_r * 0.65), 1.05)
+
+            # 2. Outer Cut-Glass 4D Obsidian Hull + 4 Corner-Pocket Mirrors + Mid & Rose-Gold Hero Core
             v_out = _render_glass_cube(
                 sc_out, rxw, ryz, 0.52, a_r, c_ice, c_aqua,
-                1.40 * (1.0 - t * 0.30), int(a_r * 0.86), 1.30,
-                obsidian_hull_a=int(a_r * 0.24), wall_ring_a=int(a_r * 0.45),
+                1.45 * (1.0 - t * 0.28), int(a_r * 0.90), 1.35,
+                obsidian_hull_a=int(a_r * 0.26), wall_ring_a=int(a_r * 0.48),
             )
 
-            # 4 Near-Corner Mirror-Chamber Reflected Sub-Cubes tucked inside outer corners (true infinity optics!)
             corner_verts = sorted(enumerate(v_out), key=lambda it: it[1][2])[-4:]
             for c_idx, (vx, vy, dm_c, _) in corner_verts:
                 uc = max(0.0, min(1.0, (dm_c + 1.45) / 2.9))
-                cx_k = (vx - lx) * 0.68
-                cy_k = (vy - ly) * 0.68
-                # Miter strut from outer corner vertex inward toward corner mirror chamber
-                adapter.line(vx, vy, lx + cx_k * 0.88, ly + cy_k * 0.88, c_aqua[0], c_aqua[1], c_aqua[2], int(a_r * (0.35 + 0.45 * uc)), 0.9)
+                cx_k, cy_k = (vx - lx) * 0.68, (vy - ly) * 0.68
+                adapter.line(vx, vy, lx + cx_k * 0.88, ly + cy_k * 0.88, c_aqua[0], c_aqua[1], c_aqua[2], int(a_r * (0.40 + 0.45 * uc)), 0.95)
                 _render_glass_cube(
-                    sc_out * 0.19, rxw, ryz, 0.52, int(a_r * (0.58 + 0.32 * uc)), c_ice, c_teal,
-                    0.0, int(a_r * 0.35), 0.85, cx_off=cx_k, cy_off=cy_k,
+                    sc_out * 0.19, rxw, ryz, 0.52, int(a_r * (0.62 + 0.32 * uc)), c_ice, c_teal,
+                    0.0, int(a_r * 0.38), 0.90, cx_off=cx_k, cy_off=cy_k,
                 )
 
-            # Mid Infinity Chamber (0.58)
-            v_mid = _render_glass_cube(sc_out * 0.56, rxw, ryz, 0.52, int(a_r * 0.78), c_aqua, c_teal, 0.0, int(a_r * 0.30), 0.95)
-            # Counter-rotating Warm Rose-Champagne Hero Inner Hypercube (0.30) + nested pearl cage (0.14)
-            _render_glass_cube(sc_out * 0.30, -rxw * 1.12, ryz + 0.36, 0.44, int(a_r * 0.95), c_pearl, c_rose, 0.85, int(a_r * 0.65), 1.05)
-            _render_glass_cube(sc_out * 0.14, -rxw * 1.12, ryz + 0.36, 0.44, int(a_r * 0.92), c_white, c_pearl, 0.0, 0, 0.85)
+            _render_glass_cube(sc_out * 0.56, rxw, ryz, 0.52, int(a_r * 0.80), c_aqua, c_teal, 0.0, int(a_r * 0.32), 0.95)
+            _render_glass_cube(sc_out * 0.30, -rxw * 1.15, ryz + 0.36, 0.44, int(a_r * 0.96), c_pearl, c_rose, 0.90, int(a_r * 0.72), 1.10)
+            _render_glass_cube(sc_out * 0.14, -rxw * 1.15, ryz + 0.36, 0.44, int(a_r * 0.94), c_white, c_pearl, 0.0, 0, 0.85)
 
-            # Re-trace foreground double-bevels crisp on top of interior chambers
-            for va, vb in ((v_out[i], v_out[j]) for i, j in EDGES_4D if 0.5 * (v_out[i][2] + v_out[j][2]) > 0.38):
-                dx_e, dy_e = vb[0] - va[0], vb[1] - va[1]
-                elen = math.hypot(dx_e, dy_e)
-                if elen > 2.0:
-                    sep = 1.40 * (1.0 - t * 0.30)
-                    nx, ny = -dy_e / elen * sep, dx_e / elen * sep
-                    adapter.line(va[0] + nx, va[1] + ny, vb[0] + nx, vb[1] + ny, c_white[0], c_white[1], c_white[2], int(a_r * 0.92), 1.0)
+            # 3. 6 Razor-Tapered Dimensional Fracture Blades slicing cleanly outward past cursor box!
+            if hasattr(adapter, "poly"):
+                rot_b = t * 0.45 + _hash(3, seed_val) * 1.05
+                for k in range(6):
+                    ang = rot_b + k * (math.pi / 3.0)
+                    ca, sa = math.cos(ang), math.sin(ang)
+                    nx, ny = -sa, ca
+                    r0 = max_rad * (0.52 + 0.60 * ease)
+                    r1 = r0 + max_rad * (1.55 * (1.0 - t * 0.38))
+                    if r1 > r0 + 5.0:
+                        hw = (2.3 if k % 2 == 0 else 1.6) * (1.0 - t * 0.58)
+                        col_b = c_ice if k % 2 == 0 else c_rose
+                        mx, my = lx + ca * (0.5 * (r0 + r1)), ly + sa * (0.5 * (r0 + r1))
+                        adapter.poly(
+                            [(lx + ca * r0, ly + sa * r0), (mx + nx * (hw + 1.2), my + ny * (hw + 1.2)),
+                             (lx + ca * r1, ly + sa * r1), (mx - nx * (hw + 1.2), my - ny * (hw + 1.2))],
+                            c_obs[0], c_obs[1], c_obs[2], int(a_r * 0.88),
+                        )
+                        adapter.poly(
+                            [(lx + ca * r0, ly + sa * r0), (mx + nx * hw, my + ny * hw),
+                             (lx + ca * r1, ly + sa * r1), (mx - nx * hw, my - ny * hw)],
+                            col_b[0], col_b[1], col_b[2], a_r,
+                        )
+                        adapter.poly(
+                            [(lx + ca * (r0 + 2.0), ly + sa * (r0 + 2.0)), (mx + nx * (hw * 0.42), my + ny * (hw * 0.42)),
+                             (lx + ca * (r1 - 2.0), ly + sa * (r1 - 2.0)), (mx - nx * (hw * 0.42), my - ny * (hw * 0.42))],
+                            c_white[0], c_white[1], c_white[2], a_r,
+                        )
 
-            # Diagonal optical corner rays + faceted champagne-aqua crystal shards off outermost vertices
-            for _, (vx, vy, dm, _) in corner_verts:
-                uo = max(0.0, min(1.0, (dm + 1.4) / 2.8))
-                dx, dy = vx - lx, vy - ly
-                L = math.hypot(dx, dy) + 1e-6
-                ux, uy = dx / L, dy / L
-                ray = max_rad * (0.24 + 0.42 * (1.0 - t)) * (0.55 + 0.45 * uo)
-                adapter.line(vx, vy, vx + ux * ray, vy + uy * ray, c_obs[0], c_obs[1], c_obs[2], int(a_r * 0.72), 2.1)
-                adapter.line(vx, vy, vx + ux * ray, vy + uy * ray, c_ice[0], c_ice[1], c_ice[2], int(a_r * 0.86), 1.0)
-                if hasattr(adapter, "poly") and t < 0.85:
-                    sx, sy = vx + ux * (ray * 0.92), vy + uy * (ray * 0.92)
-                    sr = (2.2 + 1.0 * uo) * (1.0 - t * 0.45)
-                    adapter.poly([(sx, sy - sr), (sx + sr * 0.70, sy), (sx, sy + sr), (sx - sr * 0.70, sy)], c_obs[0], c_obs[1], c_obs[2], int(a_r * 0.85))
-                    adapter.poly([(sx, sy - sr * 0.60), (sx + sr * 0.42, sy), (sx, sy + sr * 0.60), (sx - sr * 0.42, sy)], c_pearl[0], c_pearl[1], c_pearl[2], a_r)
-
-            # Sleek subtle champagne pearl core + hairline optical star (zero opaque blob!)
-            if t < 0.70:
-                pa = int(245 * ((1.0 - t / 0.70) ** 0.85) * opacity)
-                pr = (2.2 + 0.9 * (1.0 - t)) * (1.0 - t * 0.4)
-                adapter.circle(lx, ly, pr, c_rose[0], c_rose[1], c_rose[2], int(pa * 0.65), True)
-                adapter.circle(lx - pr * 0.25, ly - pr * 0.25, pr * 0.55, c_white[0], c_white[1], c_white[2], pa, True)
-                fl_len = max_rad * 0.30 * (1.0 - t / 0.70)
-                adapter.line(lx - fl_len, ly, lx + fl_len, ly, c_white[0], c_white[1], c_white[2], pa, 1.0)
-                adapter.line(lx, ly - fl_len, lx, ly + fl_len, c_white[0], c_white[1], c_white[2], pa, 1.0)
+            # 4. Blazing Rose-Champagne Core Singularity + Long Anamorphic Optical Cross-Flare (t < 0.55)
+            if t < 0.55:
+                pa = int(248 * ((1.0 - t / 0.55) ** 0.78) * opacity)
+                pr = (2.8 + 1.2 * (1.0 - t)) * (1.0 - t * 0.35)
+                adapter.circle(lx, ly, pr, c_rose[0], c_rose[1], c_rose[2], int(pa * 0.72), True)
+                adapter.circle(lx - pr * 0.2, ly - pr * 0.2, pr * 0.58, c_white[0], c_white[1], c_white[2], pa, True)
+                fl_h = max_rad * (1.45 * (1.0 - t / 0.55))
+                fl_v = fl_h * 0.65
+                adapter.line(lx - fl_h, ly, lx + fl_h, ly, c_obs[0], c_obs[1], c_obs[2], int(pa * 0.75), 2.4)
+                adapter.line(lx - fl_h, ly, lx + fl_h, ly, c_white[0], c_white[1], c_white[2], pa, 1.2)
+                adapter.line(lx, ly - fl_v, lx, ly + fl_v, c_ice[0], c_ice[1], c_ice[2], int(pa * 0.90), 1.05)
         else:
-            # LEFT-CLICK: Obsidian-Pane 4D Mirror Iris Collapse + Champagne Core & Corner Mirror Shards
-            pulse_env = math.sin(min(1.0, t * 1.18) * math.pi * 0.52) - 0.20 * (t ** 1.45)
-            sc_l = 4.2 + (max_rad * 0.46) * max(0.18, 0.44 + 0.68 * pulse_env)
-            a_l = int(248 * ((1.0 - t) ** 0.92) * opacity)
-            rxw = t * 1.85 + _hash(2, seed_val) * 0.85
-            ryz = t * 1.32 + 0.45
+            # LEFT-CLICK: Crisp 4D Mirror Iris Collapse + Anamorphic Lens Flash + 6 Obsidian Glass Shards
+            pulse_env = math.sin(min(1.0, t * 1.18) * math.pi * 0.52) - 0.18 * (t ** 1.45)
+            sc_l = 4.6 + (max_rad * 0.54) * max(0.20, 0.48 + 0.72 * pulse_env)
+            a_l = int(250 * ((1.0 - t) ** 0.88) * opacity)
+            rxw = t * 1.95 + _hash(2, seed_val) * 0.85
+            ryz = t * 1.38 + 0.45
 
-            # Outer cut-glass 4D obsidian crystal + Hero Rose-Champagne Core Cell (0.38)
             v_out = _render_glass_cube(
                 sc_l, rxw, ryz, 0.48, a_l, c_ice, c_aqua,
-                1.20 * (1.0 - t * 0.28), int(a_l * 0.86), 1.20,
-                obsidian_hull_a=int(a_l * 0.22), wall_ring_a=int(a_l * 0.38),
+                1.25 * (1.0 - t * 0.28), int(a_l * 0.88), 1.25,
+                obsidian_hull_a=int(a_l * 0.24), wall_ring_a=int(a_l * 0.42),
             )
-            _render_glass_cube(sc_l * 0.38, -rxw * 0.92, ryz + 0.32, 0.44, int(a_l * 0.94), c_pearl, c_rose, 0.75, int(a_l * 0.62), 1.0)
+            _render_glass_cube(sc_l * 0.38, -rxw * 0.95, ryz + 0.32, 0.44, int(a_l * 0.95), c_pearl, c_rose, 0.80, int(a_l * 0.68), 1.05)
 
-            # Subtle shaded champagne pearl core
-            if t < 0.65:
-                ca = int(242 * (1.0 - t / 0.65) * opacity)
-                adapter.circle(lx, ly, 1.9 * (1.0 - t * 0.45), c_rose[0], c_rose[1], c_rose[2], int(ca * 0.75), True)
-                adapter.circle(lx - 0.4, ly - 0.4, 1.0 * (1.0 - t * 0.45), c_white[0], c_white[1], c_white[2], ca, True)
+            # Razor horizontal/vertical optical crystal flare on initial snap (t < 0.38)
+            if t < 0.38:
+                fa = int(245 * (1.0 - t / 0.38) * opacity)
+                fh = max_rad * (1.05 * (1.0 - t / 0.38))
+                adapter.line(lx - fh, ly, lx + fh, ly, c_obs[0], c_obs[1], c_obs[2], int(fa * 0.70), 2.2)
+                adapter.line(lx - fh, ly, lx + fh, ly, c_white[0], c_white[1], c_white[2], fa, 1.15)
+                adapter.line(lx, ly - fh * 0.55, lx, ly + fh * 0.55, c_ice[0], c_ice[1], c_ice[2], int(fa * 0.85), 0.95)
+                adapter.circle(lx, ly, 2.1 * (1.0 - t * 0.4), c_pearl[0], c_pearl[1], c_pearl[2], fa, True)
 
-            # 4 Crisp cut-glass diamond reflection shards snapping outward along diagonal planes
+            # 6 Faceted Obsidian & Ice/Rose Glass Shards snapping radially outward
             if hasattr(adapter, "poly"):
-                rot_s = rxw * 0.5 + math.pi * 0.25
-                for k in range(4):
-                    ang = rot_s + k * (math.pi * 0.5)
-                    dist_s = max_rad * (0.44 + 0.58 * (t ** 0.72))
+                rot_s = rxw * 0.5 + math.pi / 6.0
+                for k in range(6):
+                    ang = rot_s + k * (math.pi / 3.0)
+                    dist_s = max_rad * (0.48 + 0.72 * (t ** 0.70))
                     sx, sy = lx + math.cos(ang) * dist_s, ly + math.sin(ang) * dist_s
-                    sr = (2.7 + 0.9 * (k % 2)) * (1.0 - t * 0.52)
+                    sr = (3.1 + 1.0 * (k % 2)) * (1.0 - t * 0.50)
                     sc_col = c_ice if k % 2 == 0 else c_rose
-                    adapter.poly([(sx, sy - sr), (sx + sr * 0.68, sy), (sx, sy + sr), (sx - sr * 0.68, sy)], c_obs[0], c_obs[1], c_obs[2], int(a_l * 0.88))
+                    adapter.poly([(sx, sy - sr), (sx + sr * 0.68, sy), (sx, sy + sr), (sx - sr * 0.68, sy)], c_obs[0], c_obs[1], c_obs[2], int(a_l * 0.90))
                     adapter.poly([(sx, sy - sr * 0.68), (sx + sr * 0.44, sy), (sx, sy + sr * 0.68), (sx - sr * 0.44, sy)], sc_col[0], sc_col[1], sc_col[2], a_l)
                     adapter.poly([(sx, sy - sr * 0.34), (sx + sr * 0.22, sy), (sx, sy + sr * 0.34), (sx - sr * 0.22, sy)], c_white[0], c_white[1], c_white[2], a_l)
             for vx, vy, dm, _ in sorted(v_out, key=lambda v: v[2])[-4:]:
-                adapter.circle(vx, vy, 1.15, c_white[0], c_white[1], c_white[2], int(a_l * 0.90), True)
+                adapter.circle(vx, vy, 1.20, c_white[0], c_white[1], c_white[2], int(a_l * 0.92), True)
         return

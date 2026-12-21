@@ -845,167 +845,143 @@ def draw_trail(
                 adapter.poly([(gx, gy - r_d * 0.55), (gx + r_d * 0.40, gy), (gx, gy + r_d * 0.55), (gx - r_d * 0.40, gy)], 255, 255, 255, ga)
         return
 
-    # 26. 4D SPACETIME CORRIDOR (4D Tesseract Exclusive: Extruded Obsidian Crystal Manifold & Rose-Core Tunnel)
+    # 26. 4D MIRROR-DIMENSION WAKE (4D Tesseract Exclusive: Sleek Glass Spine + Shattered Mirror Panes + 4D Echoes)
     if style == "hypercube_trail":
-        if n < 2:
+        sp = _smooth_spline(pts, sub=2)
+        ns = len(sp)
+        if ns < 2:
             return
 
         c_obs = (5, 11, 22)
         c_teal = (22, 112, 152)
-        c_aqua = (38, 208, 238)
-        c_ice = (138, 240, 255)
+        c_aqua = (52, 220, 242)
+        c_ice = (164, 247, 255)
         c_white = (244, 253, 255)
-        c_rose = (255, 162, 130)
-        c_pearl = (255, 222, 206)
+        c_rose = (255, 168, 138)
+        c_pearl = (255, 226, 212)
         has_poly = hasattr(adapter, "poly")
 
-        # Sample world-locked spacetime slices at invariant time quanta (dt=0.022s) so portals never slide/pop
-        dt_step = 0.022
-        t_start = pts[0][2]
-        t_end = pts[-1][2]
-        if t_end - t_start < 0.006:
-            return
-        k_min = math.ceil(t_start / dt_step)
-        k_max = math.floor(t_end / dt_step)
+        # Instantaneous speed along spline so chromatic glass rails widen & flare on fast flicks
+        speeds: list[float] = [0.0] * ns
+        for i in range(1, ns):
+            dt_s = max(0.006, sp[i][2] - sp[i - 1][2])
+            speeds[i] = math.hypot(sp[i][0] - sp[i - 1][0], sp[i][1] - sp[i - 1][1]) / dt_s
+        if ns > 1:
+            speeds[0] = speeds[1]
 
-        samples: list[tuple[float, float, float, float]] = []  # (sx, sy, t_s, local_spd)
-        p_idx = 0
-        for k in range(k_min, k_max + 1):
-            t_s = k * dt_step
-            while p_idx < n - 2 and pts[p_idx + 1][2] < t_s:
-                p_idx += 1
-            x0, y0, t0 = pts[p_idx]
-            x1, y1, t1 = pts[p_idx + 1]
-            span = max(1e-5, t1 - t0)
-            frac = max(0.0, min(1.0, (t_s - t0) / span))
-            sx = x0 + (x1 - x0) * frac
-            sy = y0 + (y1 - y0) * frac
-            spd = math.hypot(x1 - x0, y1 - y0) / span
-            if not samples or math.hypot(sx - samples[-1][0], sy - samples[-1][1]) >= 14.0:
-                samples.append((sx, sy, t_s, spd))
-
-        # Anchor live cursor tip V0 cleanly to corridor mouth so tunnel extrudes seamlessly from cursor apex
-        hx, hy, ht = pts[-1]
-        if not samples:
-            tx, ty, tt = pts[0]
-            dist_tot = math.hypot(hx - tx, hy - ty)
-            if dist_tot < 2.5:
-                return
-            samples = [(tx, ty, tt, dist_tot / max(0.02, ht - tt)), (hx, hy, ht, dist_tot / max(0.02, ht - tt))]
-        elif math.hypot(hx - samples[-1][0], hy - samples[-1][1]) >= 4.0:
-            prev_x, prev_y, prev_t = pts[-2]
-            h_spd = math.hypot(hx - prev_x, hy - prev_y) / max(0.006, ht - prev_t)
-            samples.append((hx, hy, ht, h_spd))
-
-        if len(samples) > 13:
-            samples = samples[-13:]
-
-        # Build 4D twisted dual-aperture geometry at each spacetime slice (outer obsidian prism + inner rose core)
-        slices: list[dict] = []
-        ns_len = len(samples)
-        for idx_s, (sx, sy, t_s, spd) in enumerate(samples):
-            life = max(0.0, min(1.0, 1.0 - (now - t_s) / max_age))
+        # 1. Razor-sleek obsidian-sheathed chromatic glass filament (thin, luminous, high-contrast on white & dark)
+        for i in range(ns - 1):
+            x0, y0, t0 = sp[i]
+            x1, y1, t1 = sp[i + 1]
+            if math.hypot(x1 - x0, y1 - y0) < 0.4:
+                continue
+            life = max(0.0, 1.0 - (now - 0.5 * (t0 + t1)) / max_age)
             if life <= 0.04:
                 continue
-            prev_s = samples[max(0, idx_s - 1)]
-            next_s = samples[min(ns_len - 1, idx_s + 1)]
-            tx, ty = next_s[0] - prev_s[0], next_s[1] - prev_s[1]
-            tlen = math.hypot(tx, ty) + 1e-6
-            ux, uy = tx / tlen, ty / tlen
-            nx, ny = -uy, ux
-
-            u_chain = idx_s / max(1, ns_len - 1)
-            # Taper cleanly down to compact 2.8px mouth right at V0, swelling into full 4D tunnel behind it!
-            is_head = (idx_s == ns_len - 1)
-            head_taper = (math.sin(max(0.03, min(0.97, u_chain)) * math.pi) ** 0.45)
-            r_out = 2.8 if is_head else (3.6 + 10.8 * head_taper + min(4.2, spd / 380.0)) * (0.30 + 0.70 * (life ** 0.65))
-            r_in = r_out * 0.40
-
-            ang = t_s * 2.85
-            cx_l, cy_l = sx - ox, sy - oy
-            outer_pts: list[tuple[float, float]] = []
-            inner_pts: list[tuple[float, float]] = []
-            for m in range(4):
-                ao = ang + m * (math.pi * 0.5) + math.pi * 0.25
-                ai = -ang * 0.75 + m * (math.pi * 0.5)
-                # Foreshorten slightly along travel tangent (0.58x) for genuine 3D corridor tunnel perspective!
-                co, so = math.cos(ao), math.sin(ao)
-                ci, si = math.cos(ai), math.sin(ai)
-                outer_pts.append((cx_l + nx * (co * r_out) + ux * (so * r_out * 0.56), cy_l + ny * (co * r_out) + uy * (so * r_out * 0.56)))
-                inner_pts.append((cx_l + nx * (ci * r_in) + ux * (si * r_in * 0.56), cy_l + ny * (ci * r_in) + uy * (si * r_in * 0.56)))
-            slices.append({
-                "cx": cx_l, "cy": cy_l, "life": life, "u": u_chain,
-                "a": int(246 * (life ** 0.92) * opacity), "outer": outer_pts, "inner": inner_pts,
-                "ang": ang,
-            })
-
-        if len(slices) < 2:
-            return
-
-        # Pass 1: Back-to-front extruded Obsidian Glass Corridor Walls connecting slice k -> k+1
-        if has_poly:
-            for k in range(len(slices) - 1):
-                sa, sb = slices[k], slices[k + 1]
-                ab = min(sa["a"], sb["a"])
-                if ab < 10:
-                    continue
-                ao, bo = sa["outer"], sb["outer"]
-                for m in range(4):
-                    m2 = (m + 1) & 3
-                    wall_a = int(ab * (0.28 + 0.14 * ((m + k) & 1)))
-                    if wall_a >= 8:
-                        adapter.poly([ao[m], ao[m2], bo[m2], bo[m]], c_obs[0], c_obs[1], c_obs[2], wall_a)
-
-        # Pass 2: Inner Rose-Champagne Twisted Core Manifold (central spine & inner octahedral cages)
-        for k, s in enumerate(slices):
-            a_s = s["a"]
-            if a_s < 10:
+            u_prog = i / max(1, ns - 1)
+            taper = math.sin(max(0.02, min(0.98, u_prog)) * math.pi) ** 0.55
+            a = int(246 * (life ** 1.02) * taper * opacity)
+            if a < 8:
                 continue
-            inn = s["inner"]
-            # Longitudinal Rose-Champagne core ribs connecting slice k -> k+1
-            if k < len(slices) - 1:
-                sn = slices[k + 1]
-                inn_n = sn["inner"]
-                a_link = int(min(a_s, sn["a"]) * 0.88)
-                for m in range(4):
-                    adapter.line(inn[m][0], inn[m][1], inn_n[m][0], inn_n[m][1], c_obs[0], c_obs[1], c_obs[2], int(a_link * 0.72), 1.8)
-                    adapter.line(inn[m][0], inn[m][1], inn_n[m][0], inn_n[m][1], c_rose[0], c_rose[1], c_rose[2], a_link, 0.95)
-            # Slice cross-section Rose Core Aperture
-            for m in range(4):
-                p0, p1 = inn[m], inn[(m + 1) & 3]
-                adapter.line(p0[0], p0[1], p1[0], p1[1], c_pearl[0], c_pearl[1], c_pearl[2], int(a_s * 0.92), 0.95)
-            # Diagonal 4D Mirror Baffle Struts bridging outer chamber corners -> inner rose corners
-            out = s["outer"]
-            for m in range(4):
-                adapter.line(out[m][0], out[m][1], inn[m][0], inn[m][1], c_teal[0], c_teal[1], c_teal[2], int(a_s * 0.76), 0.85)
-            adapter.circle(s["cx"], s["cy"], 1.35 * (0.45 + 0.55 * s["life"]), c_pearl[0], c_pearl[1], c_pearl[2], int(a_s * 0.90), True)
 
-        # Pass 3: Primary Extruded Cut-Glass Outer Exoskeleton Ribs & Aperture Gateways (crisp foreground on top!)
-        for k, s in enumerate(slices):
-            a_s = s["a"]
-            if a_s < 10:
+            _, _, nx0, ny0 = _segment_normal(sp, i)
+            _, _, nx1, ny1 = _segment_normal(sp, i + 1)
+            ax0, ay0, ax1, ay1 = x0 - ox, y0 - oy, x1 - ox, y1 - oy
+            spd = 0.5 * (speeds[i] + speeds[i + 1])
+            sep = (0.9 + min(3.2, spd / 360.0) * 1.4) * taper * (0.45 + 0.55 * life)
+
+            # Dark obsidian contrast backing
+            adapter.line(ax0, ay0, ax1, ay1, c_obs[0], c_obs[1], c_obs[2], int(a * 0.72), 2.6)
+            # Chromatic split bevel rails (Ice-Aqua + Rose-Champagne)
+            if sep > 0.75:
+                adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, c_obs[0], c_obs[1], c_obs[2], int(a * 0.65), 1.8)
+                adapter.line(ax0 + nx0 * sep, ay0 + ny0 * sep, ax1 + nx1 * sep, ay1 + ny1 * sep, c_aqua[0], c_aqua[1], c_aqua[2], int(a * 0.92), 1.05)
+                adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, c_obs[0], c_obs[1], c_obs[2], int(a * 0.60), 1.7)
+                adapter.line(ax0 - nx0 * sep, ay0 - ny0 * sep, ax1 - nx1 * sep, ay1 - ny1 * sep, c_rose[0], c_rose[1], c_rose[2], int(a * 0.86), 0.95)
+            # Blazing white-ice central glass core
+            adapter.line(ax0, ay0, ax1, ay1, c_white[0], c_white[1], c_white[2], a, 1.15)
+
+        # 2. Shattered Mirror-Dimension Glass Panes, Optical Lens Flares & 3 Tumbling 4D Crystal Echoes
+        cube3d_e = ((0, 1), (0, 2), (0, 4), (1, 3), (1, 5), (2, 3), (2, 6), (3, 7), (4, 5), (4, 6), (5, 7), (6, 7))
+        seen_slots: set[int] = set()
+        echo_count = 0
+        for i in range(n - 2, 0, -1):
+            px0, py0, t0 = pts[i - 1]
+            px, py, pt_t = pts[i]
+            seg_d = math.hypot(px - px0, py - py0)
+            if seg_d < 7.0:
                 continue
-            out = s["outer"]
-            # Longitudinal obsidian-backed cut-glass edges bridging consecutive slices
-            if k < len(slices) - 1:
-                sn = slices[k + 1]
-                out_n = sn["outer"]
-                a_link = int(min(a_s, sn["a"]) * 0.95)
-                for m in range(4):
-                    col_edge = c_ice if (m % 2 == 0) else c_aqua
-                    adapter.line(out[m][0], out[m][1], out_n[m][0], out_n[m][1], c_obs[0], c_obs[1], c_obs[2], int(a_link * 0.92), 2.55)
-                    adapter.line(out[m][0], out[m][1], out_n[m][0], out_n[m][1], col_edge[0], col_edge[1], col_edge[2], a_link, 1.15)
-                # Diagonal X-prism facet sheen across one alternating exterior wall face per chamber
-                m_f = k & 3
-                m_f2 = (m_f + 1) & 3
-                adapter.line(out[m_f][0], out[m_f][1], out_n[m_f2][0], out_n[m_f2][1], c_teal[0], c_teal[1], c_teal[2], int(a_link * 0.58), 0.85)
+            slot = int(pt_t / 0.036)
+            if slot in seen_slots:
+                continue
+            seen_slots.add(slot)
+            life = max(0.0, 1.0 - (now - pt_t) / max_age)
+            if life < 0.16 or life > 0.95:
+                continue
+            ga = int(244 * (life ** 0.95) * opacity)
+            if ga < 12:
+                continue
 
-            # Slice gateway cross-section rim + white top bevel glint + tiny crisp corner nodes
-            for m in range(4):
-                p0, p1 = out[m], out[(m + 1) & 3]
-                adapter.line(p0[0], p0[1], p1[0], p1[1], c_obs[0], c_obs[1], c_obs[2], int(a_s * 0.92), 2.45)
-                col_rim = c_white if (m == 0) else c_ice
-                adapter.line(p0[0], p0[1], p1[0], p1[1], col_rim[0], col_rim[1], col_rim[2], int(a_s * 0.94), 1.10)
-            for m in range(4):
-                adapter.circle(out[m][0], out[m][1], 1.15, c_white[0], c_white[1], c_white[2], int(a_s * 0.90), True)
+            gx, gy = px - ox, py - oy
+            _, _, nx, ny = _segment_normal(pts, i)
+            spd_pt = seg_d / max(0.006, pt_t - t0)
+
+            # Every 3rd slot (up to 3 active): crisp Obsidian + Rose-Core 4D Tesseract Echo tumbling in wake!
+            if echo_count < 3 and (slot % 3 == 0):
+                echo_count += 1
+                sc_4d = (5.2 + 2.4 * _hash(slot, 3.1)) * (0.50 + 0.50 * life)
+                rxw = now * 2.1 + slot * 0.65
+                ryz = now * 1.5 + _hash(slot, 7.2) * 3.14
+                v_out = project_tesseract_free_fast(gx, gy, sc_4d, rxw, ryz, rot_xz=0.50, d4=3.55, d3=5.35)
+
+                if has_poly:
+                    for f in FACES_4D:
+                        dm_f = (v_out[f[0]][2] + v_out[f[1]][2] + v_out[f[2]][2] + v_out[f[3]][2]) * 0.25
+                        if dm_f > -0.22:
+                            adapter.poly([(v_out[idx][0], v_out[idx][1]) for idx in f], c_obs[0], c_obs[1], c_obs[2], int(ga * 0.44))
+
+                for e0, e1 in sorted(EDGES_4D, key=lambda e: 0.5 * (v_out[e[0]][2] + v_out[e[1]][2])):
+                    va, vb = v_out[e0], v_out[e1]
+                    dm = 0.5 * (va[2] + vb[2])
+                    u = max(0.0, min(1.0, (dm + 1.45) / 2.9))
+                    ae = int(ga * (0.50 + 0.50 * u))
+                    if ae < 8:
+                        continue
+                    adapter.line(va[0], va[1], vb[0], vb[1], c_obs[0], c_obs[1], c_obs[2], int(ae * 0.88), 2.1)
+                    col_r = _mix(c_aqua, c_ice, u)
+                    adapter.line(va[0], va[1], vb[0], vb[1], col_r[0], col_r[1], col_r[2], ae, 0.95 + 0.35 * u)
+
+                v_core = project_tesseract_free_fast(gx, gy, sc_4d * 0.40, -rxw * 1.15, ryz + 0.32, rot_xz=0.44, d4=3.55, d3=5.35)
+                for c0, c1 in cube3d_e:
+                    va, vb = v_core[c0], v_core[c1]
+                    adapter.line(va[0], va[1], vb[0], vb[1], c_rose[0], c_rose[1], c_rose[2], int(ga * 0.95), 0.95)
+                adapter.circle(gx, gy, max(1.2, sc_4d * 0.16), c_pearl[0], c_pearl[1], c_pearl[2], int(ga * 0.95), True)
+
+            elif has_poly:
+                # Shattered Mirror-Dimension Triangular Glass Panes drifting & rotating smoothly off the wake!
+                side = 1.0 if (slot & 1) == 0 else -1.0
+                drift = (4.5 + 11.0 * _hash(slot, 4.7)) * (1.0 - life)
+                sx = gx + nx * side * drift
+                sy = gy + ny * side * drift
+                ang_s = _hash(slot, 9.1) * 6.28 + now * (1.8 if side > 0 else -1.8)
+                rad_s = (4.2 + 3.4 * _hash(slot, 2.3)) * (0.45 + 0.55 * life)
+                # Skewed crystal glass shard polygon (3 asymmetric mirror vertices)
+                tri = [
+                    (sx + math.cos(ang_s) * rad_s, sy + math.sin(ang_s) * rad_s),
+                    (sx + math.cos(ang_s + 2.15) * (rad_s * 0.72), sy + math.sin(ang_s + 2.15) * (rad_s * 0.72)),
+                    (sx + math.cos(ang_s + 4.35) * (rad_s * 0.58), sy + math.sin(ang_s + 4.35) * (rad_s * 0.58)),
+                ]
+                adapter.poly(tri, c_obs[0], c_obs[1], c_obs[2], int(ga * 0.55))
+                edge_c = c_ice if (slot % 4 != 0) else c_rose
+                for m in range(3):
+                    p0, p1 = tri[m], tri[(m + 1) % 3]
+                    ec = c_white if m == 0 else edge_c
+                    adapter.line(p0[0], p0[1], p1[0], p1[1], c_obs[0], c_obs[1], c_obs[2], int(ga * 0.85), 1.8)
+                    adapter.line(p0[0], p0[1], p1[0], p1[1], ec[0], ec[1], ec[2], int(ga * 0.94), 0.95)
+
+                # On fast cursor flicks, spark a crisp 4-point optical diffraction glint at alternating shards!
+                if spd_pt > 460.0 and (slot % 2 == 1) and life > 0.45:
+                    fl = (4.0 + 2.5 * life) * min(1.5, spd_pt / 600.0)
+                    adapter.line(sx - fl, sy, sx + fl, sy, c_white[0], c_white[1], c_white[2], int(ga * 0.90), 0.9)
+                    adapter.line(sx, sy - fl, sx, sy + fl, c_ice[0], c_ice[1], c_ice[2], int(ga * 0.85), 0.9)
         return
