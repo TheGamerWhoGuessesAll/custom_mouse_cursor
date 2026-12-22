@@ -230,33 +230,40 @@ def _raytrace_replica_frame(
         dist2 = np.sum(diff * diff, axis=-1)
         dist = np.sqrt(dist2 + 1e-10)
 
-        # Volumetric LED glow: razor core + crisp light scatter + racing photon comets
+        # Volumetric LED glow: razor core + luminous light scatter + racing photon comets + outward radial energy ripple
         led_glow = (
-            np.exp(-dist2 / (rad2_s * 0.36)) * 1.45
-            + np.exp(-dist2 / (rad2_s * 2.6)) * 0.14
+            np.exp(-dist2 / (rad2_s * 0.38)) * 1.50
+            + np.exp(-dist2 / (rad2_s * 3.0)) * 0.18
         )
         strut_idx = np.arange(len(_REP_A), dtype=np.float32)[None, :]
         comet_phase = (t_c - (phase % 1.0) - strut_idx * 0.17 - bounce * 0.11) % 1.0
         comet_dist = np.minimum(comet_phase, 1.0 - comet_phase)
         comet_packet = np.exp(-(comet_dist * comet_dist) / 0.016)
-        photon_pulse = 0.84 + 0.65 * comet_packet
+        photon_pulse = 0.85 + 0.72 * comet_packet
         led_glow *= photon_pulse
 
-        bar_bevel = np.exp(-((dist[:, 12:32] - rad_s[:, 12:32] * 0.85) / (rad_s[:, 12:32] * 0.35)) ** 2) * 1.05
-        led_glow[:, 12:32] = (bar_bevel + np.exp(-dist2[:, 12:32] / (rad2_s[:, 12:32] * 2.4)) * 0.12) * photon_pulse[:, 12:32]
+        bar_bevel = np.exp(-((dist[:, 12:32] - rad_s[:, 12:32] * 0.85) / (rad_s[:, 12:32] * 0.35)) ** 2) * 1.08
+        led_glow[:, 12:32] = (bar_bevel + np.exp(-dist2[:, 12:32] / (rad2_s[:, 12:32] * 2.8)) * 0.16) * photon_pulse[:, 12:32]
 
         if bounce == 0:
-            led_glow[:, :12] *= 1.15
+            led_glow[:, :12] *= 1.22
         else:
-            led_glow[:, :12] *= 0.08
-            led_glow[:, 12:20] *= 0.72
+            led_glow[:, :12] *= 0.09
+            led_glow[:, 12:20] *= 0.74
 
-        led_glow[:, 40:52] *= (1.28 + 0.22 * math.sin(t_ph))
-        core_halo = np.exp(-np.min(dist2[:, 32:52], axis=-1) / (0.036 * 0.036)) * 0.28
-        accum += throughput * np.array([1.00, 0.50, 0.80], dtype=np.float32)[None, :] * core_halo[:, None] / (1.0 + 0.18 * bounce)
+        led_glow[:, 40:52] *= (1.34 + 0.24 * math.sin(t_ph))
+        core_halo = np.exp(-np.min(dist2[:, 32:52], axis=-1) / (0.040 * 0.040)) * 0.34
+        accum += throughput * np.array([1.00, 0.50, 0.84], dtype=np.float32)[None, :] * core_halo[:, None] / (1.0 + 0.16 * bounce)
+
+        # Expanding radial prism shockwave rippling outward from center through all 5 mirror bounces!
+        r_mid = np.linalg.norm(p + 0.5 * t_eff_seg[:, None] * d, axis=-1)
+        pulse_r = ((phase % 1.0) * 1.85) % 1.85
+        ring_wave = np.exp(-((r_mid - pulse_r) ** 2) / 0.032) * (1.0 - min(1.0, pulse_r / 1.85))
+        accum += throughput * np.array([0.14, 0.86, 1.00], dtype=np.float32)[None, :] * (0.28 * ring_wave)[:, None] / (1.0 + 0.22 * bounce)
+
         if bounce <= 1:
             comet_spark = np.sum(np.exp(-dist2 / (rad2_s * 0.55)) * (comet_packet ** 2), axis=1)
-            accum += throughput * np.array([1.00, 0.82, 0.94], dtype=np.float32)[None, :] * (0.30 * comet_spark)[:, None]
+            accum += throughput * np.array([1.00, 0.84, 0.96], dtype=np.float32)[None, :] * (0.36 * comet_spark)[:, None]
 
         # Overhead aquamarine-cyan wash kept balanced so bottom/center keep dark mirror depth
         y_hit = p[:, 1] + 0.5 * t_eff_seg * d[:, 1]
@@ -331,34 +338,44 @@ def _raytrace_replica_frame(
 
         def _draw_orbit_ring(r_orb: float, tilt_x: float, tilt_z: float, spin_off: float, col_rgb: tuple, n_segs: int, dash_mode: int):
             r_m = _rot3(2, tilt_z) @ _rot3(0, tilt_x) @ _rot3(1, t_ph * 2.0 + spin_off)
-            steps = 72
+            steps = 84
             pts_p = []
             for k in range(steps):
                 a = (k / steps) * tau
                 lp = np.array([r_orb * math.cos(a), 0.0, r_orb * math.sin(a)], dtype=np.float32) @ r_m.T
                 pts_p.append((a, *_proj_3d_pt(lp)))
-            th = max(1, int(round(0.32 * sc_f)))
+            th = max(1, int(round(0.36 * sc_f)))
             for k in range(steps):
                 a0, x0, y0, z0 = pts_p[k]
                 a1, x1, y1, z1 = pts_p[(k + 1) % steps]
-                # Segmented energy arc gaps for high-tech holographic ring feel
                 seg_u = ((a0 * n_segs / tau) % 1.0)
-                if dash_mode == 1 and seg_u > 0.62:
+                if dash_mode == 1 and seg_u > 0.68:
                     continue
-                if dash_mode == 2 and seg_u > 0.45:
+                if dash_mode == 2 and seg_u > 0.54:
                     continue
+                # Luminous gradient from dim tail to hot white-tipped comet head on each orbital arc!
+                arc_len = 0.68 if dash_mode == 1 else 0.54
+                arc_prog = seg_u / arc_len
+                head_boost = 0.45 + 0.85 * (arc_prog ** 2.2)
                 is_front = 0.5 * (z0 + z1) >= -0.05
                 buf = ext_fx_front if is_front else ext_fx_back
-                gain = (0.72 + 0.28 * min(1.0, max(0.0, (z0 + 1.5) / 3.0))) if is_front else 0.45
-                col_a = (col_rgb[0] * gain, col_rgb[1] * gain, col_rgb[2] * gain, 0.90 if is_front else 0.60)
+                gain = ((0.72 + 0.28 * min(1.0, max(0.0, (z0 + 1.5) / 3.0))) if is_front else 0.48) * head_boost
+                cr = min(1.0, col_rgb[0] * gain + 0.35 * (arc_prog ** 4))
+                cg = min(1.0, col_rgb[1] * gain + 0.35 * (arc_prog ** 4))
+                cb = min(1.0, col_rgb[2] * gain + 0.35 * (arc_prog ** 4))
+                col_a = (cr, cg, cb, min(1.0, (0.95 if is_front else 0.68) * (0.55 + 0.45 * arc_prog)))
                 cv2.line(buf, (int(round(x0 * 16)), int(round(y0 * 16))), (int(round(x1 * 16)), int(round(y1 * 16))), col_a, th, cv2.LINE_AA, shift=4)
+                # Single blazing comet orb strictly at the leading tip of each orbital arc
+                seg_u_next = ((a1 * n_segs / tau) % 1.0)
+                if is_front and (seg_u_next > arc_len or seg_u_next < seg_u):
+                    cv2.circle(buf, (int(round(x1 * 16)), int(round(y1 * 16))), max(3, int(round(0.62 * sc_f * 16))), (1.0, 1.0, 1.0, 0.98), -1, cv2.LINE_AA, shift=4)
 
-        # Dual counter-tilted holographic orbital rings cleanly OUTSIDE cube corners (r > sqrt(3)=1.732)
-        _draw_orbit_ring(1.80, 0.56, -0.34, 0.0, (0.32, 0.96, 1.00), n_segs=6, dash_mode=1)
-        _draw_orbit_ring(1.94, -0.66, 0.42, 1.2, (1.00, 0.72, 0.90), n_segs=4, dash_mode=2)
+        # Dual counter-tilted holographic orbital rings cleanly OUTSIDE cube corners
+        _draw_orbit_ring(1.80, 0.56, -0.34, 0.0, (0.28, 0.96, 1.00), n_segs=4, dash_mode=1)
+        _draw_orbit_ring(1.94, -0.66, 0.42, 1.2, (1.00, 0.66, 0.90), n_segs=3, dash_mode=2)
 
-        # 14 Orbiting 3D luminous diamond starlight crystal motes outside cube corners
-        for mk in range(14):
+        # 16 Orbiting 3D luminous diamond starlight crystal motes outside cube corners
+        for mk in range(16):
             a_m = (mk * 2.39996 + t_ph * (1.0 if mk % 2 == 0 else -1.0))
             inc = 0.55 * math.sin(mk * 1.7)
             rr = 1.72 + 0.30 * ((mk * 0.37) % 1.0)
@@ -368,7 +385,7 @@ def _raytrace_replica_frame(
                 rr * math.sin(a_m),
             ], dtype=np.float32)
             mx, my, mz = _proj_3d_pt(p_m)
-            a_t = a_m - (0.20 if mk % 2 == 0 else -0.20)
+            a_t = a_m - (0.22 if mk % 2 == 0 else -0.22)
             p_t = np.array([
                 rr * math.cos(a_t),
                 rr * 0.52 * math.sin(a_t * 1.5 + inc),
@@ -377,28 +394,41 @@ def _raytrace_replica_frame(
             tx, ty, _ = _proj_3d_pt(p_t)
             is_front = mz >= -0.15
             buf = ext_fx_front if is_front else ext_fx_back
-            mcol = (1.00, 0.80, 0.92) if mk % 3 == 0 else (0.50, 0.96, 1.00)
-            twinkle = 0.74 + 0.26 * math.sin(t_ph * 2.0 + mk * 1.3)
+            mcol = (1.00, 0.76, 0.92) if mk % 3 == 0 else (0.45, 0.96, 1.00)
+            twinkle = 0.76 + 0.24 * math.sin(t_ph * 2.0 + mk * 1.3)
             cv2.line(buf, (int(round(tx * 16)), int(round(ty * 16))), (int(round(mx * 16)), int(round(my * 16))),
-                     (mcol[0] * 0.75 * twinkle, mcol[1] * 0.75 * twinkle, mcol[2] * 0.75 * twinkle, 0.75), 1, cv2.LINE_AA, shift=4)
-            rad_m = max(3, int(round((0.36 + 0.18 * twinkle) * sc_f * 16.0)))
-            cv2.circle(buf, (int(round(mx * 16)), int(round(my * 16))), rad_m, (mcol[0], mcol[1], mcol[2], 0.95 * twinkle), -1, cv2.LINE_AA, shift=4)
-            if is_front and twinkle > 0.84:
-                fl = 1.15 * sc_f
-                cv2.line(buf, (int(round((mx - fl) * 16)), int(round(my * 16))), (int(round((mx + fl) * 16)), int(round(my * 16))), (1.0, 1.0, 1.0, 0.92), 1, cv2.LINE_AA, shift=4)
-                cv2.line(buf, (int(round(mx * 16)), int(round((my - fl) * 16))), (int(round(mx * 16)), int(round((my + fl) * 16))), (1.0, 1.0, 1.0, 0.92), 1, cv2.LINE_AA, shift=4)
+                     (mcol[0] * 0.80 * twinkle, mcol[1] * 0.80 * twinkle, mcol[2] * 0.80 * twinkle, 0.80), 1, cv2.LINE_AA, shift=4)
+            rad_m = max(3, int(round((0.40 + 0.20 * twinkle) * sc_f * 16.0)))
+            cv2.circle(buf, (int(round(mx * 16)), int(round(my * 16))), rad_m, (mcol[0], mcol[1], mcol[2], 0.98 * twinkle), -1, cv2.LINE_AA, shift=4)
+            if is_front and twinkle > 0.82:
+                fl = 1.25 * sc_f
+                cv2.line(buf, (int(round((mx - fl) * 16)), int(round(my * 16))), (int(round((mx + fl) * 16)), int(round(my * 16))), (1.0, 1.0, 1.0, 0.95), 1, cv2.LINE_AA, shift=4)
+                cv2.line(buf, (int(round(mx * 16)), int(round((my - fl) * 16))), (int(round(mx * 16)), int(round((my + fl) * 16))), (1.0, 1.0, 1.0, 0.95), 1, cv2.LINE_AA, shift=4)
 
-        # Crisp Vertex Pointer Starlight Cap pinned on exact stationary corner V0=(14,14) so click point never moves!
+        # Crisp Vertex Pointer Starlight Cap pinned on exact stationary corner V0=(14,14) with luminous aqua halo
         v0x, v0y, _ = _proj_3d_pt(np.array([-1.0, -1.0, -1.0], dtype=np.float32))
         cv2.circle(ext_fx_front, (int(round(v0x * 16)), int(round(v0y * 16))),
-                   max(3, int(round(1.05 * sc_f * 16))), (0.04, 0.10, 0.18, 0.95), -1, cv2.LINE_AA, shift=4)
+                   max(4, int(round(1.65 * sc_f * 16))), (0.28, 0.92, 1.00, 0.42), -1, cv2.LINE_AA, shift=4)
         cv2.circle(ext_fx_front, (int(round(v0x * 16)), int(round(v0y * 16))),
-                   max(2, int(round(0.70 * sc_f * 16))), (0.96, 1.00, 1.00, 1.0), -1, cv2.LINE_AA, shift=4)
-        fl0 = 1.85 * sc_f
+                   max(3, int(round(1.00 * sc_f * 16))), (0.04, 0.12, 0.22, 0.95), -1, cv2.LINE_AA, shift=4)
+        cv2.circle(ext_fx_front, (int(round(v0x * 16)), int(round(v0y * 16))),
+                   max(2, int(round(0.68 * sc_f * 16))), (0.98, 1.00, 1.00, 1.0), -1, cv2.LINE_AA, shift=4)
+        fl0 = 2.0 * sc_f
         cv2.line(ext_fx_front, (int(round((v0x - fl0) * 16)), int(round(v0y * 16))), (int(round((v0x + fl0) * 16)), int(round(v0y * 16))),
-                 (0.78, 0.98, 1.00, 0.92), 1, cv2.LINE_AA, shift=4)
+                 (0.82, 0.98, 1.00, 0.96), 1, cv2.LINE_AA, shift=4)
         cv2.line(ext_fx_front, (int(round(v0x * 16)), int(round((v0y - fl0) * 16))), (int(round(v0x * 16)), int(round((v0y + fl0) * 16))),
-                 (0.78, 0.98, 1.00, 0.92), 1, cv2.LINE_AA, shift=4)
+                 (0.82, 0.98, 1.00, 0.96), 1, cv2.LINE_AA, shift=4)
+
+        # Apply true volumetric optical bloom aura to external rings & sparkles so they glow instead of looking flat!
+        for buf_fx in (ext_fx_back, ext_fx_front):
+            fx_premul = buf_fx[:, :, :3] * buf_fx[:, :, 3:4]
+            fx_glow = cv2.GaussianBlur(fx_premul, (0, 0), sigmaX=max(1.1, 1.7 * sf), sigmaY=max(1.1, 1.7 * sf))
+            fx_glow_a = np.clip(np.max(fx_glow, axis=-1) * 0.95, 0.0, 0.78)
+            new_a = np.maximum(buf_fx[:, :, 3], fx_glow_a)
+            safe_na = np.maximum(1e-5, new_a)
+            new_rgb = np.clip((fx_premul + fx_glow * 0.85) / safe_na[:, :, None], 0.0, 1.0)
+            buf_fx[:, :, :3] = np.where(new_a[:, :, None] > 1e-4, new_rgb, 0.0)
+            buf_fx[:, :, 3] = new_a
 
     # Layer composite: back orbital FX -> HDR HyperCube -> front orbital FX & unmistakable pointer tip
     canvas = np.zeros((ss, ss, 4), dtype=np.float32)
