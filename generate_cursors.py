@@ -2200,12 +2200,12 @@ def render_hypercube_4d_cursor(
             col = col_deep_echo * 0.48 + col_aqua * 0.52
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
         elif tier in (5, 7):  # Deep mirror wall echoes, deep corner nested generations & connected miter baffles
-            bright = (0.15 + 0.50 * (u ** 1.15)) * (0.52 + 0.48 * lod) * depth_falloff
+            bright = (0.11 + 0.36 * (u ** 1.20)) * (0.52 + 0.48 * lod) * depth_falloff
             col = col_deep_echo * (1.0 - 0.52 * u) + col_aqua * (0.52 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
         elif tier == 6:  # Concentric receding wall mirror tunnels + side-window virtual chambers
-            bright = (0.24 + 0.62 * (u ** 1.10)) * (0.54 + 0.46 * lod) * depth_falloff
-            col = col_deep_echo * (0.45 - 0.35 * u) + col_mint_aqua * (0.55 + 0.35 * u)
+            bright = (0.26 + 0.66 * (u ** 1.05)) * (0.58 + 0.42 * lod) * depth_falloff
+            col = col_deep_echo * (0.40 - 0.32 * u) + col_mint_aqua * (0.60 + 0.32 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
         elif tier == 4:  # 16 Connected outer/inner corner-pocket mirror chambers
             bright = (0.36 + 0.78 * (u ** 1.05)) * (0.70 + 0.30 * lod) * depth_falloff
@@ -2220,12 +2220,12 @@ def render_hypercube_4d_cursor(
             col = col_rose_pearl * 0.85 + col_champagne * 0.15
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
 
-    # Two-Pass Glass Depth Occlusion: composite back reflections -> mid-plane obsidian absorption -> front reflections!
+    # Two-Pass Glass Depth Occlusion: composite back reflections -> strong mid-plane obsidian absorption -> front reflections!
     glass_rgb += echo_back
-    mid_absorb = 0.46 + 0.18 * (1.0 - np.exp(-r2_c / 0.45))
+    mid_absorb = 0.28 + 0.16 * (1.0 - np.exp(-r2_c / 0.45))
     glass_rgb *= mid_absorb[..., None]
     glass_rgb += echo_front
-    echo_buf = echo_back * 0.38 + echo_front
+    echo_buf = echo_back * 0.30 + echo_front
 
     # Shaded 3D Metallic Champagne-Rose Core Pearl Orb at (hx_c, hy_c) + subtle warm aura (zero washout!)
     pearl_halo = np.exp(-r2_c / 0.018) * 0.30 + np.exp(-r2_c / 0.0028) * 0.55

@@ -148,12 +148,12 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
             _add_3d_chamber(c_near[0], c_near[1], c_near[2], 0.44, 0.155, 6, w_span=0.05)
             _add_3d_chamber(c_deep[0], c_deep[1], c_deep[2], -0.24, 0.088, 5, w_span=0.03)
 
-    # 6 Concentric Receding Infinity-Mirror Tunnel Frames across every glass face (true 3D/4D parallax depth!)
+    # 5 Concentric Receding Infinity-Mirror Tunnel Frames across every glass face (clean dark gaps between bounces!)
     for f in FACES_4D:
         f_verts = VERTS_4D[list(f)]
         f_ctr = f_verts.mean(axis=0, keepdims=True)
-        for s_step, t_step in ((0.89, 6), (0.78, 6), (0.66, 5), (0.54, 5), (0.42, 8), (0.31, 8)):
-            inward = 1.0 - (1.0 - s_step) * 0.85
+        for s_step, t_step in ((0.88, 6), (0.73, 6), (0.58, 5), (0.44, 5), (0.31, 8)):
+            inward = 1.0 - (1.0 - s_step) * 0.92
             verts_list.append(f_ctr * inward + (f_verts - f_ctr) * s_step)
             for idx_e in range(4):
                 edges.append((offset + idx_e, offset + ((idx_e + 1) & 3), t_step))
