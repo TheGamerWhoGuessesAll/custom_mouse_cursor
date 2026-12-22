@@ -115,48 +115,35 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
         offset += 8
         return start
 
-    # Concentric Central Infinity Nest: Hero Shell (0.38) -> Rose-Gold Mirror Cell (0.21) -> Core Jewel (0.10)
-    hero_start = _add_4d_shell(0.38, 1, add_quads=True)
-    rose_start = _add_4d_shell(0.21, 2, add_quads=True)
-    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.10, 3, w_span=0.025)
+    # True Cube-in-Cube Infinity-Mirror Tunnel: 1.00 (Tier 0) -> 0.78 (Tier 4) -> 0.58 (Tier 6) -> 0.42 (Tier 5) -> 0.29 (Tier 1) -> 0.18 (Tier 2) -> 0.09 (Tier 3)
+    b1_start = _add_4d_shell(0.78, 4, add_quads=True)
+    b2_start = _add_4d_shell(0.58, 6)
+    b3_start = _add_4d_shell(0.42, 5)
+    hero_start = _add_4d_shell(0.29, 1, add_quads=True)
+    rose_start = _add_4d_shell(0.18, 2, add_quads=True)
+    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.09, 3, w_span=0.022)
 
-    # Outer miter anchors inside primary vertices so corner cubes connect structurally (no floating boxes!)
-    verts_list.append(VERTS_4D * 0.94)
-    outer_anchor = offset
-    offset += 16
-
-    # 16 Connected Corner-Pocket Mirror Cascades (4 nested generations inside EVERY 4D corner!)
+    # 8 Crisp Corner-Pocket Mirror Chambers at +W corners (clean crystalline corner reflections without interior static)
     for k in range(16):
         vx, vy, vz, vw = VERTS_4D[k]
-        c_gen1 = _add_3d_chamber(0.70 * vx, 0.70 * vy, 0.70 * vz, 0.70 * vw, 0.205, 4, w_span=0.075, add_quads=True)
-        _add_3d_chamber(0.76 * vx, 0.76 * vy, 0.76 * vz, 0.76 * vw, 0.112, 5, w_span=0.04)
-        _add_3d_chamber(0.80 * vx, 0.80 * vy, 0.80 * vz, 0.80 * vw, 0.054, 5, w_span=0.02)
-        _add_3d_chamber(0.82 * vx, 0.82 * vy, 0.82 * vz, 0.82 * vw, 0.026, 8, w_span=0.01)
-        # Connect outer crystal corner strut cleanly into outer corner of Gen-1 mirror cube & inward toward Hero corner!
-        corner_idx = (1 if vx > 0 else 0) | (2 if vy > 0 else 0) | (4 if vz > 0 else 0)
-        edges.append((outer_anchor + k, c_gen1 + corner_idx, 7))
-        edges.append((c_gen1 + (corner_idx ^ 7), hero_start + k, 7))
+        if vw > 0.0:
+            _add_3d_chamber(0.74 * vx, 0.74 * vy, 0.74 * vz, 0.74 * vw, 0.145, 6, w_span=0.05)
+        # Radial infinity-tunnel corner rails pulling the eye straight down the mirror bounces
+        edges.append((k, b1_start + k, 7))
+        edges.append((b1_start + k, b2_start + k, 7))
+        edges.append((b2_start + k, b3_start + k, 7))
+        edges.append((b3_start + k, hero_start + k, 7))
         edges.append((hero_start + k, rose_start + k, 7))
 
-    # 12 Trapezoidal Frustum Side-Window Virtual Mirror Cascades (near & deep W chambers)
-    for ax in range(3):
-        for sg in (-1.0, 1.0):
-            c_near = [0.0, 0.0, 0.0]
-            c_deep = [0.0, 0.0, 0.0]
-            c_near[ax] = 0.65 * sg
-            c_deep[ax] = 0.78 * sg
-            _add_3d_chamber(c_near[0], c_near[1], c_near[2], 0.44, 0.155, 6, w_span=0.05)
-            _add_3d_chamber(c_deep[0], c_deep[1], c_deep[2], -0.24, 0.088, 5, w_span=0.03)
-
-    # 5 Concentric Receding Infinity-Mirror Tunnel Frames across every glass face (clean dark gaps between bounces!)
+    # 2 Subtle Deep Wall Mirror Frames per outer face (visible on 256px+ closeups as Tier 8)
     for f in FACES_4D:
         f_verts = VERTS_4D[list(f)]
         f_ctr = f_verts.mean(axis=0, keepdims=True)
-        for s_step, t_step in ((0.88, 6), (0.73, 6), (0.58, 5), (0.44, 5), (0.31, 8)):
-            inward = 1.0 - (1.0 - s_step) * 0.92
+        for s_step in (0.86, 0.68):
+            inward = 1.0 - (1.0 - s_step) * 0.90
             verts_list.append(f_ctr * inward + (f_verts - f_ctr) * s_step)
             for idx_e in range(4):
-                edges.append((offset + idx_e, offset + ((idx_e + 1) & 3), t_step))
+                edges.append((offset + idx_e, offset + ((idx_e + 1) & 3), 8))
             offset += 4
 
     return np.vstack(verts_list), edges, chamber_quads

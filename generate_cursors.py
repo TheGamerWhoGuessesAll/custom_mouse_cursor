@@ -2196,22 +2196,26 @@ def render_hypercube_4d_cursor(
         if not is_front and tier in (5, 7) and size <= 128:
             continue
         target_buf = echo_front if is_front else echo_back
-        depth_falloff = 1.0 if is_front else (0.42 + 0.42 * u)
-        if tier == 8:  # Gen-4 ultra-tiny corner singularity micro-cubes & deep tunnel rings
-            bright = (0.12 + 0.34 * u) * depth_falloff
-            col = col_deep_echo * 0.48 + col_aqua * 0.52
+        depth_falloff = 1.0 if is_front else (0.38 + 0.42 * u)
+        if tier == 8:  # Subtle deep wall mirror frames (256px+ closeups)
+            bright = (0.10 + 0.28 * u) * depth_falloff
+            col = col_deep_echo * 0.55 + col_aqua * 0.45
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
-        elif tier in (5, 7):  # Deep mirror wall echoes, deep corner nested generations & connected miter baffles
-            bright = (0.09 + 0.34 * (u ** 1.35)) * (0.52 + 0.48 * lod) * depth_falloff
-            col = col_deep_echo * (1.0 - 0.52 * u) + col_aqua * (0.52 * u)
+        elif tier == 7:  # Radial infinity-tunnel corner rails pulling the eye inward
+            bright = (0.08 + 0.22 * (u ** 1.25)) * depth_falloff
+            col = col_deep_echo * (1.0 - 0.50 * u) + col_aqua * (0.50 * u)
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
+        elif tier == 5:  # Bounce 3 (0.42) — deep sapphire mirror shell fading into obsidian void
+            bright = (0.14 + 0.34 * (u ** 1.20)) * (0.55 + 0.45 * lod) * depth_falloff
+            col = col_deep_echo * (0.85 - 0.35 * u) + col_aqua * (0.15 + 0.35 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 6:  # Concentric receding wall mirror tunnels + side-window virtual chambers
-            bright = (0.28 + 0.70 * (u ** 1.15)) * (0.58 + 0.42 * lod) * depth_falloff
-            col = col_deep_echo * (0.40 - 0.32 * u) + col_mint_aqua * (0.60 + 0.32 * u)
+        elif tier == 6:  # Bounce 2 (0.58) & 8 corner-pocket mirror chambers
+            bright = (0.28 + 0.58 * (u ** 1.10)) * (0.62 + 0.38 * lod) * depth_falloff
+            col = col_deep_echo * (0.35 - 0.25 * u) + col_mint_aqua * (0.65 + 0.25 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 4:  # 16 Connected outer/inner corner-pocket mirror chambers
-            bright = (0.36 + 0.78 * (u ** 1.05)) * (0.70 + 0.30 * lod) * depth_falloff
-            col = col_mint_aqua * (1.0 - 0.42 * u) + col_white * (0.42 * u)
+        elif tier == 4:  # Bounce 1 (0.78) — bright electric mint-aqua first mirror reflection!
+            bright = (0.46 + 0.78 * (u ** 1.05)) * (0.72 + 0.28 * lod) * depth_falloff
+            col = col_mint_aqua * (1.0 - 0.38 * u) + col_white * (0.38 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
         elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.21)
             bright = 0.48 + 0.50 * u
@@ -2966,46 +2970,52 @@ def _get_dpi_scale() -> float:
         return 1.0
 
 
-def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: dict, fast: bool):
+def _render_and_save_variants(
+    variants: list[tuple[str, tuple[int, int]]],
+    cfg: dict,
+    fast: bool,
+    progress_cb=None,
+):
     sharpen = ImageFilter.UnsharpMask(radius=0.5, percent=65, threshold=2)
-    for mode, (hx, hy) in variants:
+
+    def _plan_for_mode(mode: str):
         seq_plan: list[int] | None = None
         rate_plan: list[int] | None = None
         phase_plan: list[float] | None = None
         if fast:
             if mode in ("arrow", "hand", "help"):
                 if cfg.get("preset") == "celestial_nebula" and cfg.get("outside_effect") == "celestial_cosmos":
-                    n_frames = 180  # Safely under win32k 200-frame limit = 0% lag!
-                    jif_rate = 1
+                    n_frames, jif_rate = 180, 1
                 elif cfg.get("border_style") == "dismantle":
                     phase_plan, seq_plan, rate_plan = _build_dismantle_ani_plan(mode)
-                    n_frames = len(phase_plan)
-                    jif_rate = 2  # 30 FPS lag-free
+                    n_frames, jif_rate = len(phase_plan), 2
                 elif cfg.get("border_style") == "prism_refract":
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
                 elif cfg.get("border_style") in ("hypercube_4d", "event_horizon"):
-                    n_frames = 120 if mode == "arrow" else 72
-                    jif_rate = 1  # Buttery 60 FPS 2.0s cycle, safely under win32k 200-frame limit!
+                    n_frames = 90 if mode == "arrow" else 45
+                    jif_rate = 1  # Buttery 60 FPS 1.5s cycle, ~2x faster build!
                 elif any(a in ("chrono_pendulum", "frost_crystal", "shrine_torii", "orbital_satellites") for a in (cfg.get("addons") or [])):
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
                 else:
-                    n_frames = 90
-                    jif_rate = 1
+                    n_frames, jif_rate = 90, 1
             elif mode in ("busy", "ibeam"):
                 if cfg.get("border_style") in ("hypercube_4d", "event_horizon") and mode == "busy":
-                    n_frames = 72
-                    jif_rate = 1
+                    n_frames, jif_rate = 45, 1
                 else:
-                    n_frames = 60
-                    jif_rate = 1
+                    n_frames, jif_rate = 60, 1
             else:
-                n_frames = 30
-                jif_rate = 2
+                n_frames, jif_rate = 30, 2
         else:
-            n_frames = 108
-            jif_rate = 2
+            n_frames, jif_rate = 108, 2
+        return n_frames, jif_rate, phase_plan, seq_plan, rate_plan
+
+    plans = [(mode, hx, hy, *_plan_for_mode(mode)) for mode, (hx, hy) in variants]
+    total_frames = max(1, sum(p[3] for p in plans))
+    done_frames = 0
+
+    for mode, hx, hy, n_frames, jif_rate, phase_plan, seq_plan, rate_plan in plans:
 
         target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
         ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
@@ -3028,7 +3038,12 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
             return out.filter(sharpen) if ani_px <= 96 else out
 
         with ThreadPoolExecutor(max_workers=workers) as ex:
-            cur_frames = list(ex.map(_render_one, range(n_frames)))
+            cur_frames = []
+            for im_res in ex.map(_render_one, range(n_frames)):
+                cur_frames.append(im_res)
+                done_frames += 1
+                if progress_cb is not None and (done_frames % 3 == 0 or done_frames == total_frames):
+                    progress_cb(done_frames, total_frames)
 
         if not fast and mode in ("arrow", "hand", "ibeam", "busy"):
             hi_frames = [
@@ -3042,7 +3057,7 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
         save_ani(cur_frames, ani_path, hotspot_x=shx, hotspot_y=shy, jif_rate=jif_rate, seq=seq_plan, rates=rate_plan)
 
 
-def build_primary_pointers(cfg: dict | None = None):
+def build_primary_pointers(cfg: dict | None = None, progress_cb=None):
     """Fastest possible build of the primary arrow pointer -> applies immediately."""
     if cfg is None:
         cfg = load_config()
@@ -3051,10 +3066,11 @@ def build_primary_pointers(cfg: dict | None = None):
         [("arrow", (ptr_hx, ptr_hy))],
         cfg,
         fast=True,
+        progress_cb=progress_cb,
     )
 
 
-def build_secondary_cursors(cfg: dict | None = None):
+def build_secondary_cursors(cfg: dict | None = None, progress_cb=None):
     """Build remaining 12 cursors (help, ibeam, busy, resize, etc.) + frame0 preview."""
     if cfg is None:
         cfg = load_config()
@@ -3076,6 +3092,7 @@ def build_secondary_cursors(cfg: dict | None = None):
         ],
         cfg,
         fast=True,
+        progress_cb=progress_cb,
     )
     save_frame0_preview(cfg, os.path.join(OUT_DIR, "preview_frame0.png"))
 

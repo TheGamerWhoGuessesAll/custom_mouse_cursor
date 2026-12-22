@@ -2038,9 +2038,10 @@ class CursorStudioApp(tk.Tk):
         self._apply_prog_val = 0.04
         self._apply_prog_start_t = time.perf_counter()
         self._apply_prog_p2_t = 0.0
+        self._prog_done = 0
+        self._prog_total = 0
         self._apply_prog_color = ACCENT
-        total_est = self._est_phase1_sec + self._est_phase2_sec + 0.12
-        self._set_status(f"Applying cursor live to Windows (~{total_est:.1f}s)...", ACCENT)
+        self._set_status("Applying pointer live to Windows...", ACCENT)
         self._draw_apply_progress()
         self._apply_prog_after_id = self.after(50, self._tick_apply_progress)
 
@@ -2050,9 +2051,17 @@ class CursorStudioApp(tk.Tk):
         self._apply_prog_phase = phase
         if phase == 2:
             self._apply_prog_p2_t = time.perf_counter()
+            self._prog_done = 0
+            self._prog_total = 0
             self._apply_prog_val = max(self._apply_prog_val, 0.45)
             self._apply_prog_color = ACCENT
             self._draw_apply_progress()
+
+    def _set_apply_frame_progress(self, phase: int, done: int, total: int):
+        if self._closed or self._apply_prog_phase != phase:
+            return
+        self._prog_done = done
+        self._prog_total = total
 
     def _finish_apply_progress(self, ok: bool, p1_dur: float = 0.0, p2_dur: float = 0.0, mode_key: str | None = None):
         if self._apply_prog_after_id is not None:
@@ -2081,27 +2090,30 @@ class CursorStudioApp(tk.Tk):
         if self._closed or self._apply_prog_phase == 0:
             return
         now = time.perf_counter()
+        done = getattr(self, "_prog_done", 0)
+        total = getattr(self, "_prog_total", 0)
         if self._apply_prog_phase == 1:
             elapsed = max(0.0, now - self._apply_prog_start_t)
-            est1 = max(0.5, self._est_phase1_sec + 0.12)
-            # Ease smoothly toward 45% during primary pointer build
-            self._apply_prog_val = 0.04 + 0.41 * (1.0 - math.exp(-2.2 * elapsed / est1))
-            if elapsed < est1 * 0.9:
-                rem1 = est1 - elapsed
+            if total > 0 and done >= 3:
+                frac = min(1.0, done / total)
+                self._apply_prog_val = max(self._apply_prog_val, 0.04 + 0.41 * frac)
+                rem1 = max(0.0, (elapsed / done) * (total - done))
+                self._set_status(f"Updating pointer ({done}/{total} frames, ~{rem1:.1f}s)...", ACCENT)
             else:
-                rem1 = max(0.5, est1 * 0.25 * math.exp(-(elapsed - est1 * 0.9) / max(1.0, est1)))
-            rem = rem1 + self._est_phase2_sec
-            self._set_status(f"Applying cursor live to Windows (~{rem:.1f}s)...", ACCENT)
+                est1 = max(0.5, self._est_phase1_sec + 0.12)
+                self._apply_prog_val = 0.04 + 0.18 * (1.0 - math.exp(-2.2 * elapsed / est1))
+                self._set_status("Updating pointer...", ACCENT)
         elif self._apply_prog_phase == 2:
             elapsed2 = max(0.0, now - self._apply_prog_p2_t)
-            est2 = max(0.5, self._est_phase2_sec)
-            # Ease smoothly from 45% toward 96% during secondary cursors build
-            self._apply_prog_val = max(self._apply_prog_val, 0.45 + 0.51 * (1.0 - math.exp(-2.4 * elapsed2 / est2)))
-            if elapsed2 < est2 * 0.9:
-                rem2 = est2 - elapsed2
-                self._set_status(f"Pointer applied. Finishing secondary cursors (~{rem2:.1f}s)...", OK_COLOR)
+            if total > 0 and done >= 6:
+                frac2 = min(1.0, done / total)
+                self._apply_prog_val = max(self._apply_prog_val, 0.45 + 0.53 * frac2)
+                rem2 = max(0.0, (elapsed2 / done) * (total - done))
+                self._set_status(f"Pointer live! Finishing secondary cursors ({done}/{total}, ~{rem2:.1f}s)...", OK_COLOR)
             else:
-                self._set_status("Pointer applied. Finishing secondary cursors...", OK_COLOR)
+                est2 = max(0.5, self._est_phase2_sec)
+                self._apply_prog_val = max(self._apply_prog_val, 0.45 + 0.18 * (1.0 - math.exp(-2.2 * elapsed2 / est2)))
+                self._set_status("Pointer live! Finishing secondary cursors...", OK_COLOR)
         self._draw_apply_progress()
         self._apply_prog_after_id = self.after(50, self._tick_apply_progress)
 
@@ -2275,7 +2287,10 @@ class CursorStudioApp(tk.Tk):
                 try:
                     t0 = time.perf_counter()
                     # Phase 1: Instant primary pointer (arrow + hand) -> apply IMMEDIATELY!
-                    build_primary_pointers(cur_cfg)
+                    build_primary_pointers(
+                        cur_cfg,
+                        progress_cb=lambda d, tot: self.after(0, lambda dd=d, tt=tot: self._set_apply_frame_progress(1, dd, tt)),
+                    )
                     apply_custom(primary_only=True)
                     sz_val = int(cur_cfg.get("cursor_size", 32))
                     if sz_val != getattr(self, "_last_applied_cursor_size", None):
@@ -2289,8 +2304,11 @@ class CursorStudioApp(tk.Tk):
 
                     self.after(0, lambda: self._set_apply_progress_phase(2))
 
-                    # Phase 2: Secondary cursors (ibeam, busy, resize, etc.) in ~0.8s
-                    build_secondary_cursors(cur_cfg)
+                    # Phase 2: Secondary cursors (ibeam, busy, resize, etc.)
+                    build_secondary_cursors(
+                        cur_cfg,
+                        progress_cb=lambda d, tot: self.after(0, lambda dd=d, tt=tot: self._set_apply_frame_progress(2, dd, tt)),
+                    )
                     apply_custom()
                     t2 = time.perf_counter()
 
