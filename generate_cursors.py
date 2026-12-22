@@ -2193,7 +2193,7 @@ def render_hypercube_4d_cursor(
         bx, by = float(pts[j, 0]), float(pts[j, 1])
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
         is_front = (dm_e >= 0.05) or (tier in (2, 3))
-        if not is_front and tier in (5, 7) and size <= 128:
+        if not is_front and tier == 5 and size <= 128:
             continue
         target_buf = echo_front if is_front else echo_back
         depth_falloff = 1.0 if is_front else (0.38 + 0.42 * u)
@@ -2201,28 +2201,28 @@ def render_hypercube_4d_cursor(
             bright = (0.10 + 0.28 * u) * depth_falloff
             col = col_deep_echo * 0.55 + col_aqua * 0.45
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
-        elif tier == 7:  # Radial infinity-tunnel corner rails pulling the eye inward
-            bright = (0.08 + 0.22 * (u ** 1.25)) * depth_falloff
-            col = col_deep_echo * (1.0 - 0.50 * u) + col_aqua * (0.50 * u)
+        elif tier == 7:  # Diagonal corner struts & face-reflection struts
+            bright = (0.16 + 0.34 * (u ** 1.15)) * depth_falloff
+            col = col_deep_echo * (1.0 - 0.55 * u) + col_aqua * (0.55 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
-        elif tier == 5:  # Bounce 3 (0.42) — deep sapphire mirror shell fading into obsidian void
-            bright = (0.14 + 0.34 * (u ** 1.20)) * (0.55 + 0.45 * lod) * depth_falloff
+        elif tier == 5:  # 3rd-bounce deep corner reflections fading into obsidian void
+            bright = (0.14 + 0.32 * (u ** 1.20)) * (0.55 + 0.45 * lod) * depth_falloff
             col = col_deep_echo * (0.85 - 0.35 * u) + col_aqua * (0.15 + 0.35 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 6:  # Bounce 2 (0.58) & 8 corner-pocket mirror chambers
-            bright = (0.28 + 0.58 * (u ** 1.10)) * (0.62 + 0.38 * lod) * depth_falloff
+        elif tier == 6:  # 2nd-bounce corner-pocket & face-inner reflected cubes
+            bright = (0.28 + 0.54 * (u ** 1.10)) * (0.62 + 0.38 * lod) * depth_falloff
             col = col_deep_echo * (0.35 - 0.25 * u) + col_mint_aqua * (0.65 + 0.25 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 4:  # Bounce 1 (0.78) — bright electric mint-aqua first mirror reflection!
-            bright = (0.46 + 0.78 * (u ** 1.05)) * (0.72 + 0.28 * lod) * depth_falloff
+        elif tier == 4:  # 1st-bounce 6 face-mirror reflected cubes
+            bright = (0.44 + 0.72 * (u ** 1.05)) * (0.72 + 0.28 * lod) * depth_falloff
             col = col_mint_aqua * (1.0 - 0.38 * u) + col_white * (0.38 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
-        elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.21)
-            bright = 0.48 + 0.50 * u
+        elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.18)
+            bright = 0.36 + 0.40 * u
             col = col_champagne * 0.78 + col_rose_pearl * (0.22 * u + 0.12)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
-        elif tier == 3:  # Central Singularity Cage (0.10) framing metallic pearl bead
-            bright = 0.46 + 0.46 * u
+        elif tier == 3:  # Central Singularity Cage (0.085) framing metallic pearl bead
+            bright = 0.34 + 0.36 * u
             col = col_rose_pearl * 0.85 + col_champagne * 0.15
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
 

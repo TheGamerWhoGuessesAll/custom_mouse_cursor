@@ -115,25 +115,39 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
         offset += 8
         return start
 
-    # True Cube-in-Cube Infinity-Mirror Tunnel: 1.00 (Tier 0) -> 0.78 (Tier 4) -> 0.58 (Tier 6) -> 0.42 (Tier 5) -> 0.29 (Tier 1) -> 0.18 (Tier 2) -> 0.09 (Tier 3)
-    b1_start = _add_4d_shell(0.78, 4, add_quads=True)
-    b2_start = _add_4d_shell(0.58, 6)
-    b3_start = _add_4d_shell(0.42, 5)
-    hero_start = _add_4d_shell(0.29, 1, add_quads=True)
-    rose_start = _add_4d_shell(0.18, 2, add_quads=True)
-    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.09, 3, w_span=0.022)
+    # Central Hero Tesseract (0.34) + Rose-Gold Core (0.18) + Singularity Cage (0.085)
+    hero_start = _add_4d_shell(0.34, 1, add_quads=True)
+    _add_4d_shell(0.18, 2, add_quads=True)
+    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.085, 3, w_span=0.022)
 
-    # 8 Crisp Corner-Pocket Mirror Chambers at +W corners (clean crystalline corner reflections without interior static)
+    # 8 Main Diagonal Corner Struts connecting outer cube (1.0) directly to central hero (0.34)
+    for k in range(16):
+        edges.append((k, hero_start + k, 7))
+
+    # 6 Primary Face-Mirror Reflected Cubes (±X, ±Y, ±Z) + inner core + 4 face-corner struts each
+    face_axes = (
+        (0, 1.0), (0, -1.0),
+        (1, 1.0), (1, -1.0),
+        (2, 1.0), (2, -1.0),
+    )
+    for axis, sign in face_axes:
+        pos = [0.0, 0.0, 0.0]
+        pos[axis] = 0.68 * sign
+        f_start = _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.20, 4, w_span=0.06, add_quads=True)
+        _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.085, 6, w_span=0.03)
+        # Connect the 4 outer-facing corners of the reflected cube to the outer cube's 4 corners on that face
+        for ci in range(8):
+            c_bit = (ci >> axis) & 1
+            if (sign > 0 and c_bit == 1) or (sign < 0 and c_bit == 0):
+                outer_idx = ci + 8  # +W outer face corners
+                edges.append((f_start + ci, outer_idx, 7))
+
+    # 8 Corner-Pocket Secondary Reflected Cubes (Tier 6) + 8 Deep 3rd-Bounce Corner Cubes (Tier 5)
     for k in range(16):
         vx, vy, vz, vw = VERTS_4D[k]
         if vw > 0.0:
-            _add_3d_chamber(0.74 * vx, 0.74 * vy, 0.74 * vz, 0.74 * vw, 0.145, 6, w_span=0.05)
-        # Radial infinity-tunnel corner rails pulling the eye straight down the mirror bounces
-        edges.append((k, b1_start + k, 7))
-        edges.append((b1_start + k, b2_start + k, 7))
-        edges.append((b2_start + k, b3_start + k, 7))
-        edges.append((b3_start + k, hero_start + k, 7))
-        edges.append((hero_start + k, rose_start + k, 7))
+            _add_3d_chamber(0.72 * vx, 0.72 * vy, 0.72 * vz, 0.12 * vw, 0.125, 6, w_span=0.05)
+            _add_3d_chamber(0.86 * vx, 0.86 * vy, 0.86 * vz, 0.06 * vw, 0.062, 5, w_span=0.03)
 
     # 2 Subtle Deep Wall Mirror Frames per outer face (visible on 256px+ closeups as Tier 8)
     for f in FACES_4D:
