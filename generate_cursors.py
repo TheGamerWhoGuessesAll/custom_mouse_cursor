@@ -2118,8 +2118,8 @@ def render_hypercube_4d_cursor(
         fcx = float(poly_f[:, 0].mean())
         fcy = float(poly_f[:, 1].mean())
         glint_dot = max(0.0, ((fcx - hx_c) * lx_d + (fcy - hy_c) * ly_d) / max(6.0, 18.0 * sf))
-        glaze_amt = (0.014 + 0.048 * u * u + 0.085 * glint_dot * u)
-        pane_col = col_abyss * (1.0 - 0.35 * u) + col_aqua * (0.28 * u + 0.36 * glint_dot * u)
+        glaze_amt = (0.020 + 0.062 * u * u + 0.11 * glint_dot * u)
+        pane_col = col_abyss * (1.0 - 0.30 * u) + col_aqua * (0.36 * u + 0.42 * glint_dot * u)
         poly_s = np.round(poly_f * 16.0).astype(np.int32)
         cv2.fillConvexPoly(glaze_rgb, poly_s, tuple(float(v) for v in (pane_col * glaze_amt)), lineType=cv2.LINE_AA, shift=4)
         cv2.polylines(glaze_rgb, [poly_s], True, tuple(float(v) for v in (col_aqua * (0.06 + 0.14 * u))), w_pane, cv2.LINE_AA, shift=4)
@@ -2202,26 +2202,26 @@ def render_hypercube_4d_cursor(
             bright = (0.10 + 0.28 * u) * depth_falloff
             col = col_deep_echo * 0.55 + col_aqua * 0.45
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
-        elif tier == 7:  # Diagonal corner struts & face-reflection struts
-            bright = (0.28 + 0.48 * (u ** 1.05)) * depth_falloff
-            col = col_aqua * (0.55 - 0.25 * u) + col_ice * (0.45 + 0.25 * u)
+        elif tier == 7:  # Bold glowing LED diagonal corner struts & face-reflection X-struts
+            bright = (0.38 + 0.56 * (u ** 1.02)) * depth_falloff
+            col = col_ice * (0.52 - 0.22 * u) + col_white * (0.48 + 0.22 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
-        elif tier == 5:  # 3rd-bounce deep corner reflections fading into obsidian void
-            bright = (0.14 + 0.32 * (u ** 1.20)) * (0.55 + 0.45 * lod) * depth_falloff
-            col = col_deep_echo * (0.85 - 0.35 * u) + col_aqua * (0.15 + 0.35 * u)
+        elif tier == 5:  # 8 corner-pocket reflected cubes
+            bright = (0.24 + 0.44 * (u ** 1.10)) * (0.60 + 0.40 * lod) * depth_falloff
+            col = col_deep_echo * (0.35 - 0.20 * u) + col_aqua * (0.65 + 0.20 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 6:  # 2nd-bounce corner-pocket reflected cubes
-            bright = (0.34 + 0.56 * (u ** 1.05)) * (0.65 + 0.35 * lod) * depth_falloff
-            col = col_deep_echo * (0.25 - 0.15 * u) + col_mint_aqua * (0.75 + 0.15 * u)
+        elif tier == 6:  # 12 edge-mirror reflected cubes (3x3x3 infinite-mirror grid)
+            bright = (0.40 + 0.60 * (u ** 1.04)) * (0.68 + 0.32 * lod) * depth_falloff
+            col = col_aqua * (0.45 - 0.25 * u) + col_ice * (0.55 + 0.25 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 4:  # 1st-bounce 6 face-mirror reflected cubes
-            bright = (0.52 + 0.68 * (u ** 1.02)) * (0.75 + 0.25 * lod) * depth_falloff
-            col = col_ice * (0.65 - 0.25 * u) + col_white * (0.35 + 0.25 * u)
+        elif tier == 4:  # 6 primary face-mirror reflected cubes (bright white-cyan LED glow)
+            bright = (0.64 + 0.72 * u) * (0.80 + 0.20 * lod) * depth_falloff
+            col = col_ice * (0.45 - 0.25 * u) + col_white * (0.55 + 0.25 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
         elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.18)
-            bright = 0.36 + 0.40 * u
-            col = col_champagne * 0.78 + col_rose_pearl * (0.22 * u + 0.12)
-            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
+            bright = 0.52 + 0.48 * u
+            col = col_champagne * 0.68 + col_rose_pearl * (0.32 + 0.20 * u)
+            _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
         elif tier == 3:  # Central Singularity Cage (0.085) framing metallic pearl bead
             bright = 0.34 + 0.36 * u
             col = col_rose_pearl * 0.85 + col_champagne * 0.15
@@ -2319,16 +2319,17 @@ def render_hypercube_4d_cursor(
             _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * b_gain) for c in c_hi), thick=t_hero_line)
             _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * b_gain * 0.88) for c in c_lo), thick=t_hero_line)
         else:
-            # Primary Outer Glass Struts: Refractive dark bar + dual parallel cyan/white optical bevel edges!
-            bev_off = (0.58 if ss < 256 else 0.52) * sf * (0.68 + 0.36 * u)
+            # Primary Outer Smoked-Glass Frame: subtle refractive dark bar + sleek cyan/ice edge (lets inner LEDs dominate!)
+            bev_off = (0.48 if ss < 256 else 0.44) * sf * (0.68 + 0.34 * u)
+            t_outer_line = 1 if ss <= 192 else t_bevel_line
             if u > 0.44:
-                _draw_aa_line_f(fg_dark_bar, ax, ay, bx, by, (0.60 * min(1.0, (u - 0.38) * 1.4),), thick=t_bevel_body)
-            c_key = col_ice * (0.58 - 0.25 * u) + col_white * (0.46 + 0.54 * u)
-            c_opp = col_mint_aqua * (0.50 + 0.48 * u)
-            g_key = 0.36 + 0.78 * (u ** 1.15)
-            g_opp = 0.24 + 0.58 * (u ** 1.05)
-            _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * g_key) for c in c_key), thick=t_bevel_line)
-            _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * g_opp) for c in c_opp), thick=t_bevel_line)
+                _draw_aa_line_f(fg_dark_bar, ax, ay, bx, by, (0.55 * min(1.0, (u - 0.38) * 1.4),), thick=t_bevel_body)
+            c_key = col_aqua * (0.55 - 0.20 * u) + col_ice * (0.45 + 0.20 * u)
+            c_opp = col_deep_echo * 0.35 + col_mint_aqua * 0.65
+            g_key = 0.26 + 0.54 * (u ** 1.15)
+            g_opp = 0.18 + 0.42 * (u ** 1.05)
+            _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * g_key) for c in c_key), thick=t_outer_line)
+            _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * g_opp) for c in c_opp), thick=t_outer_line)
             if hi_detail and u > 0.58:
                 # 3rd inner glass slab refraction hairline + micro chromatic dispersion whisper
                 _draw_aa_line_f(fg_spec, ax + nx * (bev_off * 0.34), ay + ny * (bev_off * 0.34), bx + nx * (bev_off * 0.34), by + ny * (bev_off * 0.34), tuple(float(c * 0.26 * u) for c in col_ice), thick=1)

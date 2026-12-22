@@ -147,17 +147,27 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
     )
     for axis, sign in face_axes:
         pos = [0.0, 0.0, 0.0]
-        pos[axis] = 0.68 * sign
-        f_start = _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.19, 4, w_span=0.04, add_quads=True)
+        pos[axis] = 0.64 * sign
+        f_start = _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.21, 4, w_span=0.04, add_quads=True)
         for ci in range(8):
             c_bit = (ci >> axis) & 1
             if (sign > 0 and c_bit == 1) or (sign < 0 and c_bit == 0):
                 edges.append((f_start + ci, ci, 7))
 
+    # 12 Edge-Mirror Reflected Cubes (completing the 3x3x3 infinite-mirror lattice)
+    for a1 in range(3):
+        for a2 in range(a1 + 1, 3):
+            for s1 in (-1.0, 1.0):
+                for s2 in (-1.0, 1.0):
+                    pos = [0.0, 0.0, 0.0]
+                    pos[a1] = 0.66 * s1
+                    pos[a2] = 0.66 * s2
+                    _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.13, 6, w_span=0.03)
+
     # 8 Corner-Pocket Secondary Reflected Cubes
     for ci in range(8):
         vx, vy, vz = cube3d_v[ci, 0], cube3d_v[ci, 1], cube3d_v[ci, 2]
-        _add_3d_chamber(0.72 * vx, 0.72 * vy, 0.72 * vz, 0.0, 0.11, 6, w_span=0.03)
+        _add_3d_chamber(0.74 * vx, 0.74 * vy, 0.74 * vz, 0.0, 0.10, 5, w_span=0.025)
 
     # 2 Subtle Deep Wall Mirror Frames per outer face (256px+ closeups as Tier 8)
     for f in OUTER_FACES_3D:
