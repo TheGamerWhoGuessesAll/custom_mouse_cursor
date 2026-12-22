@@ -5,7 +5,7 @@ from PIL import Image
 
 
 def _build_replica_geometry():
-    """Build dense 3-tier HyperCube infinity-mirror lattice in [-1, 1]^3."""
+    """Build clean 52-bar solid beveled-acrylic HyperCube sculpture geometry in [-1, 1]^3."""
     cube_v = np.array(
         [[1.0 if (i & (1 << b)) else -1.0 for b in range(3)] for i in range(8)],
         dtype=np.float32,
@@ -17,61 +17,40 @@ def _build_replica_geometry():
     col_list = []
     rad_list = []
 
-    # 1. Outer mitered glass edge rim (0..11) — ultra-crisp smoked silver-cyan frame
+    # 1. Outer mitered beveled glass edges (0..11) — thick, continuous solid cyan-white acrylic joins
     for i, j in cube_e:
-        a_list.append(cube_v[i] * 0.994)
-        b_list.append(cube_v[j] * 0.994)
-        col_list.append([0.36, 0.72, 0.88])
-        rad_list.append(0.011)
+        a_list.append(cube_v[i] * 0.990)
+        b_list.append(cube_v[j] * 0.990)
+        col_list.append([0.62, 0.94, 1.00])
+        rad_list.append(0.038)
 
-    # 2. Recessed interior LED mirror frame rail (12..23) — sharp cyan hairline forming chamber lattice
-    for i, j in cube_e:
-        a_list.append(cube_v[i] * 0.946)
-        b_list.append(cube_v[j] * 0.946)
-        col_list.append([0.12, 0.66, 0.84])
-        rad_list.append(0.008)
-
-    # 3. 8 Outer beveled acrylic corner prism struts (24..31) — ±0.37 -> ±0.978 crisp icy crystal
+    # 2. 8 Outer diagonal beveled acrylic struts (12..19) — ±0.32 -> ±0.982 thick glass rods
     for k in range(8):
-        a_list.append(cube_v[k] * 0.37)
-        b_list.append(cube_v[k] * 0.978)
-        col_list.append([0.62, 0.91, 0.98])
-        rad_list.append(0.025)
+        a_list.append(cube_v[k] * 0.32)
+        b_list.append(cube_v[k] * 0.982)
+        col_list.append([0.56, 0.90, 0.98])
+        rad_list.append(0.038)
 
-    # 4. Outer-Mid Tesseract Cage (32..43) — ±0.37 crisp icy-silver beveled bars
+    # 3. Clear Inner Cubic Frame (20..31) — ±0.32 uncluttered crisp bright white + subtle peach bevels
     for i, j in cube_e:
-        a_list.append(cube_v[i] * 0.37)
-        b_list.append(cube_v[j] * 0.37)
-        col_list.append([0.84, 0.95, 1.00])
-        rad_list.append(0.017)
+        a_list.append(cube_v[i] * 0.32)
+        b_list.append(cube_v[j] * 0.32)
+        col_list.append([1.00, 0.93, 0.95])
+        rad_list.append(0.030)
 
-    # 5. Mid-to-Inner Tesseract Connectors (44..51) — ±0.20 -> ±0.37 lavender-silver spokes
+    # 4. Inner-to-Heart Connectors (32..39) — ±0.135 -> ±0.32 warm pink/peach glass struts
     for k in range(8):
-        a_list.append(cube_v[k] * 0.20)
-        b_list.append(cube_v[k] * 0.37)
-        col_list.append([0.92, 0.86, 0.98])
-        rad_list.append(0.014)
+        a_list.append(cube_v[k] * 0.135)
+        b_list.append(cube_v[k] * 0.32)
+        col_list.append([1.00, 0.72, 0.68])
+        rad_list.append(0.022)
 
-    # 6. Inner Pearl-Rose Tesseract Cage (52..63) — ±0.20 crisp champagne-rose edges
+    # 5. Central Heart Mirror-Cube (40..51) — ±0.135 bright warm pink/peach & white core
     for i, j in cube_e:
-        a_list.append(cube_v[i] * 0.20)
-        b_list.append(cube_v[j] * 0.20)
-        col_list.append([1.00, 0.80, 0.92])
-        rad_list.append(0.014)
-
-    # 7. Inner-to-Heart Micro Spokes (64..71) — ±0.095 -> ±0.20 warm rose filaments
-    for k in range(8):
-        a_list.append(cube_v[k] * 0.095)
-        b_list.append(cube_v[k] * 0.20)
-        col_list.append([1.00, 0.70, 0.86])
-        rad_list.append(0.011)
-
-    # 8. Heart Core Micro-Cube (72..83) — ±0.095 razor-crisp white-rose crystal core
-    for i, j in cube_e:
-        a_list.append(cube_v[i] * 0.095)
-        b_list.append(cube_v[j] * 0.095)
-        col_list.append([1.00, 0.88, 0.96])
-        rad_list.append(0.011)
+        a_list.append(cube_v[i] * 0.135)
+        b_list.append(cube_v[j] * 0.135)
+        col_list.append([1.00, 0.64, 0.62])
+        rad_list.append(0.023)
 
     a_arr = np.array(a_list, dtype=np.float32)
     b_arr = np.array(b_list, dtype=np.float32)
@@ -184,43 +163,55 @@ def _raytrace_replica_frame(
     ndotv = np.abs(np.sum(d * n_enter, axis=-1))
     fresnel = 0.03 + 0.12 * ((1.0 - ndotv) ** 2.4)
 
-    # Deep pitch-black oceanic obsidian glass + localized emerald-turquoise top pool & Fresnel glints
+    # Physical 6-sided two-way mirror glass box faces (distinct planar sheen, bevel highlights, & top/base reflections)
     p_cam = p @ cam_rot
     n_cam = n_enter @ cam_rot
     up_cam = p_cam[:, 1] if flip_y else -p_cam[:, 1]
     n_up_cam = n_cam[:, 1] if flip_y else -n_cam[:, 1]
 
     accum = np.zeros((n_rays, 3), dtype=np.float32)
-    pane_sheen = np.clip(0.45 + 0.35 * n_cam[:, 0] + 0.28 * up_cam, 0.0, 1.0)
-    accum += np.array([0.002, 0.008, 0.015], dtype=np.float32)[None, :] * (0.45 + 0.55 * pane_sheen)[:, None]
+    # Planar glass body tone differentiated per face normal + crisp anisotropic diagonal reflection streak
+    diag_gloss = np.exp(-((p_cam[:, 0] * 0.75 + up_cam * 0.55 - 0.15) ** 2) / 0.14) * 0.045
+    pane_sheen = np.clip(0.45 + 0.35 * n_cam[:, 0] + 0.30 * up_cam, 0.0, 1.0)
+    accum += np.array([0.010, 0.032, 0.048], dtype=np.float32)[None, :] * (0.45 + 0.75 * pane_sheen)[:, None]
+    accum += np.array([0.16, 0.54, 0.68], dtype=np.float32)[None, :] * diag_gloss[:, None]
 
-    # Subtle dichroic Fresnel cyan/ice shimmer along grazing glass facets
-    film_phi = (1.0 - ndotv) * 4.2 + p_cam[:, 0] * 1.4 + up_cam * 1.2 + t_ph
+    # Chamfered two-way mirror border highlight just inside each outer mitered pane edge
+    face_abs = np.abs(p)
+    # Second largest coordinate measures proximity to pane edge (1.0 = right on cube seam)
+    face_sorted = np.sort(face_abs, axis=-1)
+    edge_band = np.exp(-((1.0 - face_sorted[:, 1]) / 0.035) ** 2) * 0.18
+    accum += np.array([0.24, 0.78, 0.92], dtype=np.float32)[None, :] * edge_band[:, None]
+
+    # Cool mirror reflection sheen on bottom/lower plane as well as rich emerald-turquoise light pool on top pane
+    top_weight = np.clip((n_up_cam + 0.08) / 0.92, 0.0, 1.0) ** 1.6
+    top_pool = (np.exp(-((p_cam[:, 0] ** 2 + up_cam ** 2) / 0.60)) * 0.24 + 0.04) * top_weight
+    accum += np.array([0.04, 0.76, 0.92], dtype=np.float32)[None, :] * top_pool[:, None]
+    low_weight = np.clip((-n_up_cam + 0.05) / 0.95, 0.0, 1.0) ** 1.8
+    accum += np.array([0.06, 0.24, 0.32], dtype=np.float32)[None, :] * (low_weight * 0.38)[:, None]
+
+    # Dichroic Fresnel cyan/silver sheen along grazing glass facets
+    film_phi = (1.0 - ndotv) * 4.0 + p_cam[:, 0] * 1.3 + up_cam * 1.1 + t_ph
     dichroic = np.stack(
         [
-            0.30 + 0.38 * np.cos(film_phi + 0.6),
-            0.66 + 0.32 * np.cos(film_phi + 2.1),
+            0.35 + 0.35 * np.cos(film_phi + 0.6),
+            0.68 + 0.28 * np.cos(film_phi + 2.1),
             0.84 + 0.16 * np.cos(film_phi + 3.6),
         ],
         axis=-1,
     )
-    accum += np.clip(dichroic, 0.05, 1.0) * (fresnel * 0.58)[:, None]
+    accum += np.clip(dichroic, 0.05, 1.0) * (fresnel * 0.62)[:, None]
 
-    # Localized emerald-turquoise pool on top-facing pane (keeps lower & shadow cavities deep obsidian-black!)
-    top_weight = np.clip((n_up_cam + 0.08) / 0.92, 0.0, 1.0) ** 1.7
-    top_pool = (np.exp(-((p_cam[:, 0] ** 2 + up_cam ** 2) / 0.62)) * 0.20 + 0.03) * top_weight
-    accum += np.array([0.04, 0.68, 0.86], dtype=np.float32)[None, :] * top_pool[:, None]
-
-    # Crisp cut-crystal vertex pinpoint glints on outer corners
+    # Crisp cut-crystal vertex mitered corner glints
     corner_d2 = np.min((np.abs(p) - 1.0) ** 2, axis=-1) + np.sum((np.abs(p) - 1.0) ** 2, axis=-1)
-    vertex_glint = np.exp(-corner_d2 / 0.005) * 0.52
-    accum += np.array([0.84, 0.98, 1.00], dtype=np.float32)[None, :] * vertex_glint[:, None]
+    vertex_glint = np.exp(-corner_d2 / 0.005) * 0.56
+    accum += np.array([0.86, 0.98, 1.00], dtype=np.float32)[None, :] * vertex_glint[:, None]
 
     p = p + d * 1e-3
     throughput = np.ones((n_rays, 3), dtype=np.float32)
-    # Realistic two-way mirror reflectance: authentic silver-aquamarine-turquoise depth tint
-    mirror_tint = np.array([0.75, 0.89, 0.92], dtype=np.float32)
-    min_rad = float(inv_sc * 0.86)
+    # Neutral-cool silver two-way mirror reflectance: preserves warm pink/peach inner reflections 1..3 while deeper depths shift toward cyan-teal!
+    mirror_tint = np.array([0.82, 0.86, 0.89], dtype=np.float32)
+    min_rad = float(inv_sc * 0.95)
 
     vv_s = _REP_VV[None, :]
     a2_s = _REP_A2[None, :]
@@ -228,9 +219,8 @@ def _raytrace_replica_frame(
     rad_s = _REP_RAD[None, :]
     strut_sym = np.sum(_REP_A + 0.5 * _REP_V, axis=1)[None, :] * 0.12
     phase_mod = phase % 1.0
-    halo_tint = np.array([0.05, 0.62, 0.84], dtype=np.float32)[None, :]
-    core_tint = np.array([1.00, 0.58, 0.84], dtype=np.float32)[None, :]
-    cyan_tint = np.array([0.02, 0.28, 0.38], dtype=np.float32)[None, :]
+    peach_tint = np.array([1.00, 0.62, 0.58], dtype=np.float32)[None, :]
+    cyan_tint = np.array([0.04, 0.68, 0.86], dtype=np.float32)[None, :]
 
     for bounce in range(n_bounces):
         inv_d = 1.0 / np.where(np.abs(d) < 1e-6, np.sign(d + 1e-9) * 1e-6, d)
@@ -239,7 +229,14 @@ def _raytrace_replica_frame(
         hit_axis = np.argmin(t_walls, axis=-1)
         t_seg = t_walls[np.arange(n_rays), hit_axis]
 
-        # Allocation-free BLAS ray-segment distance math across all 84 segments simultaneously
+        # Translucent dark-rose mirror 0.135 center box (gives clear center structure & depth contrast)
+        tc_neg = (-0.135 - p) * inv_d
+        tc_pos = (0.135 - p) * inv_d
+        tc_min = np.max(np.minimum(tc_neg, tc_pos), axis=-1)
+        tc_max = np.min(np.maximum(tc_neg, tc_pos), axis=-1)
+        hit_core = (tc_max > np.maximum(0.0, tc_min)) & (tc_min < t_seg)
+
+        # Allocation-free BLAS ray-segment distance math across 52 clean solid-glass bars
         aa = (t_seg * t_seg)[:, None]
         pp = np.sum(p * p, axis=1)[:, None]
         dp = np.sum(d * p, axis=1)[:, None]
@@ -267,87 +264,86 @@ def _raytrace_replica_frame(
         )
         dist = np.sqrt(dist2 + 1e-10)
 
-        # Razor-crisp jewel-bright filament cores + smooth bounce widening (zero Nyquist speckling!)
-        rad_b = np.maximum(rad_s * (1.0 + 0.08 * bounce), min_rad * (1.0 + 0.05 * bounce))
-        rad2_b = rad_b * rad_b
-        led_glow = (
-            np.exp(-dist2 / (rad2_b * 0.40)) * 1.45
-            + np.exp(-dist2 / (rad2_b * 1.6)) * 0.08
-        )
+        # Thick solid beveled acrylic bar profile: crisp bright twin edge rails on foreground + smooth non-aliasing on deep bounces
+        rad_b = np.maximum(rad_s * (1.0 + 0.05 * bounce), min_rad * (1.0 + 0.08 * bounce))
+        u_bar = dist / rad_b
 
-        # Smooth synchronized wave shimmer racing through the lattice
-        comet_phase = (t_c - phase_mod - strut_sym - bounce * 0.09) % 1.0
+        rail_w = 0.22 + 0.08 * bounce
+        edge_rail = np.exp(-((u_bar - 0.72) / rail_w) ** 2) * (1.15 if bounce == 0 else 0.92)
+        inner_spine = np.exp(-(u_bar / (0.28 + 0.06 * bounce)) ** 2) * (0.70 if bounce == 0 else 0.58)
+        glass_body = np.clip((1.05 - u_bar) / 0.22, 0.0, 1.0)
+        led_glow = edge_rail + inner_spine + glass_body * 0.05
+
+        # Subtle synchronized wave pulse ONLY on interior bars (keeps outer mitered seams 100% solid & unbroken!)
+        comet_phase = (t_c - phase_mod - strut_sym - bounce * 0.11) % 1.0
         comet_dist = np.minimum(comet_phase, 1.0 - comet_phase)
         comet_packet = np.exp(-(comet_dist * comet_dist) / 0.028)
-        photon_pulse = 0.90 + 0.34 * comet_packet
-        led_glow *= photon_pulse
+        photon_pulse = 0.90 + 0.30 * comet_packet
+        led_glow[:, 12:52] *= photon_pulse[:, 12:52]
 
-        # Double-bevel acrylic crystal rod shading on corner prism beams (24..31) and outer-mid cage (32..43)
-        bar_bevel = np.exp(-((dist[:, 24:44] - rad_b[:, 24:44] * 0.78) / (rad_b[:, 24:44] * 0.30)) ** 2) * 1.15
-        bar_core = np.exp(-dist2[:, 24:44] / (rad2_b[:, 24:44] * 0.28)) * 0.42
-        bar_halo = np.exp(-dist2[:, 24:44] / (rad2_b[:, 24:44] * 1.9)) * 0.07
-        led_glow[:, 24:44] = (bar_bevel + bar_core + bar_halo) * photon_pulse[:, 24:44]
-
-        # Keep reflected chamber grid crisp without flooding deep cavities
+        # Clean infinity-mirror chamber separation: solid bold outer frame on bounce 0, near-invisible seams on bounces > 0
+        # so mirrored inner cubes repeat cleanly across the faces instead of tangling in grid lines!
         if bounce == 0:
-            led_glow[:, :12] *= 1.12
-            led_glow[:, 12:24] *= 0.88
+            led_glow[:, :12] *= 1.05
+            led_glow[:, 12:20] *= 0.95
+            led_glow[:, 20:52] *= 1.05
         else:
-            led_glow[:, :12] *= 0.28
-            led_glow[:, 12:24] *= 0.56
-            led_glow[:, 24:32] *= 0.76
+            led_glow[:, :12] *= 0.08
+            led_glow[:, 12:20] *= 0.62
+            led_glow[:, 20:52] *= 1.02
 
-        # Glowing rose-pearl inner core & tight localized turquoise aura
-        led_glow[:, 52:84] *= (1.35 + 0.14 * math.sin(t_ph))
-        core_halo = np.exp(-np.min(dist2[:, 52:84], axis=-1) / (0.026 * 0.026)) * 0.18
-        accum += throughput * core_tint * core_halo[:, None] / (1.0 + 0.22 * bounce)
-
-        strut_halo = np.exp(-np.min(dist2[:, 24:44], axis=-1) / (0.028 * 0.028)) * 0.06
-        accum += throughput * halo_tint * strut_halo[:, None] / (1.0 + 0.20 * bounce)
-
-        # Focused emerald-cyan highlight illuminating upper struts & reflections
+        # Warm pink/peach light on inner core & inner bevels + cool cyan highlights along outer glass edges
         mid_loc = p + 0.5 * t_seg[:, None] * d
         mid_cam_y = (mid_loc @ cam_rot)[:, 1]
         up_m = mid_cam_y if flip_y else -mid_cam_y
-        cyan_wash = np.clip((up_m - 0.05) / 0.95, 0.0, 1.0) ** 1.5
-        contrib = led_glow @ _REP_COL
-        contrib += (led_glow[:, 12:52].sum(axis=1)[:, None] * cyan_tint) * cyan_wash[:, None]
+        cyan_wash = np.clip((up_m + 0.02) / 1.02, 0.0, 1.0) ** 1.45
 
-        bounce_fade = 1.0 / (1.0 + 0.13 * bounce)
+        contrib = led_glow @ _REP_COL
+        # Warm peach-pink accent on inner cubic frame & core (stays clearly visible in bounce 0, 1, 2!)
+        inner_peach = led_glow[:, 20:32].sum(axis=1)[:, None] * peach_tint * (0.34 + 0.24 * (1.0 - cyan_wash[:, None]))
+        outer_cyan = led_glow[:, :20].sum(axis=1)[:, None] * cyan_tint * cyan_wash[:, None] * 0.52
+        contrib += inner_peach + outer_cyan
+
+        # Subtle warm pink-peach glow strictly hugging the ±0.135 heart cube
+        heart_glow = np.exp(-np.min(dist2[:, 32:52], axis=-1) / (0.026 * 0.026)) * 0.24
+        accum += throughput * peach_tint * heart_glow[:, None] / (1.0 + 0.22 * bounce)
+
+        bounce_fade = 1.0 / (1.0 + 0.14 * bounce)
         accum += throughput * contrib * bounce_fade
 
-        # Crisp physical occlusion so foreground geometry pops boldly ahead of deep infinity layers!
-        beam_d2 = np.min(dist2[:, 24:32], axis=-1)
-        beam_occ = np.exp(-beam_d2 / (0.022 * 0.022)) * 0.58
-        inner_d2 = np.min(dist2[:, 32:64], axis=-1)
-        inner_occ = np.exp(-inner_d2 / (0.013 * 0.013)) * 0.36
-        throughput *= (1.0 - np.maximum(beam_occ, inner_occ))[:, None]
+        # Solid physical acrylic bar occlusion: outer mitered seams & diagonal struts clearly sit IN FRONT of mirror depths
+        bar_occ_rim = np.clip((0.96 - np.min(u_bar[:, :12], axis=-1)) / 0.25, 0.0, 1.0) * 0.82 if bounce == 0 else 0.0
+        bar_occ_outer = np.clip((0.95 - np.min(u_bar[:, 12:20], axis=-1)) / 0.28, 0.0, 1.0) * 0.74
+        bar_occ_inner = np.clip((0.92 - np.min(u_bar[:, 20:52], axis=-1)) / 0.28, 0.0, 1.0) * 0.62
+        occ_all = np.maximum(np.maximum(bar_occ_outer, bar_occ_inner), bar_occ_rim)
+        throughput *= (1.0 - occ_all)[:, None]
+        throughput = np.where(hit_core[:, None], throughput * np.array([[0.50, 0.40, 0.44]], dtype=np.float32), throughput)
 
         p = p + t_seg[:, None] * d
         p[np.arange(n_rays), hit_axis] -= np.sign(d[np.arange(n_rays), hit_axis]) * 1e-3
         d[np.arange(n_rays), hit_axis] *= -1.0
         throughput *= mirror_tint[None, :]
 
-    # Tight razor-clean crystal bloom + subtle chromatic lens dispersion (zero milky fog!)
+    # Ultra-crisp high-threshold bloom (keeps crossing lines distinct with sharp contrast!)
     raw_canvas = np.zeros((ss, ss, 3), dtype=np.float32)
     raw_canvas[idx_y, idx_x] = accum
-    bright_only = np.maximum(0.0, raw_canvas - 0.85)
+    bright_only = np.maximum(0.0, raw_canvas - 1.24)
     sf = ss / 128.0
-    bloom_tight = cv2.GaussianBlur(bright_only, (0, 0), sigmaX=max(0.60, 0.80 * sf), sigmaY=max(0.60, 0.80 * sf))
+    bloom_tight = cv2.GaussianBlur(bright_only, (0, 0), sigmaX=max(0.50, 0.65 * sf), sigmaY=max(0.50, 0.65 * sf))
 
-    ca_px = max(0.8, 0.55 * sf)
+    ca_px = max(0.6, 0.40 * sf)
     m_r = np.float32([[1.0 + ca_px / ss, 0.0, -cx_s * ca_px / ss], [0.0, 1.0 + ca_px / ss, -cy_s * ca_px / ss]])
     m_b = np.float32([[1.0 - ca_px / ss, 0.0, cx_s * ca_px / ss], [0.0, 1.0 - ca_px / ss, cy_s * ca_px / ss]])
     bloom_ca = bloom_tight.copy()
     bloom_ca[:, :, 0] = cv2.warpAffine(bloom_tight[:, :, 0], m_r, (ss, ss), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
     bloom_ca[:, :, 2] = cv2.warpAffine(bloom_tight[:, :, 2], m_b, (ss, ss), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT)
 
-    ext_bloom = bloom_ca * 0.22
+    ext_bloom = bloom_ca * 0.10
     hdr_bloomed = raw_canvas + ext_bloom
 
-    # Luminance-preserving highlight compression (keeps vivid cyan & pearl-rose saturation + pitch-black obsidian!)
+    # Luminance-preserving highlight compression (keeps vivid cyan, crisp white, and warm pink/peach distinct!)
     lum_hdr = np.max(hdr_bloomed, axis=-1, keepdims=True)
-    tone_full = hdr_bloomed / (1.0 + lum_hdr * 0.42)
+    tone_full = hdr_bloomed / (1.0 + lum_hdr * 0.34)
     np.clip(tone_full, 0.0, 1.0, out=tone_full)
 
     bloom_lum = np.max(ext_bloom, axis=-1)
@@ -400,7 +396,7 @@ def render_replica_cube(
     pitch_rad: float = 0.17,
     d3: float = 3.9,
     sc_world: float = 0.292,
-    n_bounces: int = 8,
+    n_bounces: int = 6,
 ) -> Image.Image:
     """Render static calibrated 3D optical replica of the HyperCube sculpture."""
     r_yaw = _rot3(1, yaw_rad)
@@ -442,7 +438,7 @@ def render_replica_animated_cursor(
             cx_px=size * 0.50,
             cy_px=size * 0.50,
             flip_y=True,
-            n_bounces=8,
+            n_bounces=6,
             phase=phase,
             show_fx=False,
         )
@@ -469,7 +465,7 @@ def render_replica_animated_cursor(
         cx_px=float(center_px[0]),
         cy_px=float(center_px[1]),
         flip_y=False,
-        n_bounces=8,
+        n_bounces=6,
         phase=p_eff,
         show_fx=True,
     )
