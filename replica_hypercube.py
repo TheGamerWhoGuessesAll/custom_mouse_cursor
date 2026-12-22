@@ -326,7 +326,7 @@ def _raytrace_replica_frame(
             zz = float(vc[2])
             sz = d3 / max(0.85, d3 - zz)
             sx = cx_s + float(vc[0]) * sz * cube_px_r
-            sy = cy_s - float(vc[1]) * sz * cube_px_r
+            sy = (cy_s - float(vc[1]) * sz * cube_px_r) if flip_y else (cy_s + float(vc[1]) * sz * cube_px_r)
             return sx, sy, zz
 
         def _draw_orbit_ring(r_orb: float, tilt_x: float, tilt_z: float, spin_off: float, col_rgb: tuple, n_segs: int, dash_mode: int):
@@ -388,37 +388,17 @@ def _raytrace_replica_frame(
                 cv2.line(buf, (int(round((mx - fl) * 16)), int(round(my * 16))), (int(round((mx + fl) * 16)), int(round(my * 16))), (1.0, 1.0, 1.0, 0.92), 1, cv2.LINE_AA, shift=4)
                 cv2.line(buf, (int(round(mx * 16)), int(round((my - fl) * 16))), (int(round(mx * 16)), int(round((my + fl) * 16))), (1.0, 1.0, 1.0, 0.92), 1, cv2.LINE_AA, shift=4)
 
-        # Luxury 2-Tone Cyber-Prism Spearhead Pointer pinned at exact (4, 4) hotspot + luminous tether!
-        hx, hy = 4.0 * sc_f, 4.0 * sc_f
-        tl_x, tl_y, _ = _proj_3d_pt(np.array([-0.86, 0.86, 0.0], dtype=np.float32))
-        ctrl_x, ctrl_y = (hx + tl_x) * 0.5 + 2.2 * sc_f, (hy + tl_y) * 0.5 - 2.6 * sc_f
-        tether_pts = []
-        for si in range(13):
-            u_t = si / 12.0
-            bx = (1 - u_t) ** 2 * (hx + 5.2 * sc_f) + 2 * (1 - u_t) * u_t * ctrl_x + u_t ** 2 * tl_x
-            by = (1 - u_t) ** 2 * (hy + 5.2 * sc_f) + 2 * (1 - u_t) * u_t * ctrl_y + u_t ** 2 * tl_y
-            tether_pts.append((bx, by))
-        for si in range(12):
-            x0, y0 = tether_pts[si]
-            x1, y1 = tether_pts[si + 1]
-            pulse_t = 0.60 + 0.40 * math.sin(si * 0.70 - t_ph * 2.0)
-            cv2.line(ext_fx_front, (int(round(x0 * 16)), int(round(y0 * 16))), (int(round(x1 * 16)), int(round(y1 * 16))),
-                     (0.42 * pulse_t, 0.95 * pulse_t, 1.0 * pulse_t, 0.92), max(1, int(round(0.32 * sc_f))), cv2.LINE_AA, shift=4)
-
-        # Sleek faceted 2-wing prism cursor spearhead (high-craft beveled look, zero clunky outline)
-        p_tip = [hx, hy]
-        p_r = [hx + 10.0 * sc_f, hy + 4.2 * sc_f]
-        p_n = [hx + 5.2 * sc_f, hy + 5.2 * sc_f]
-        p_l = [hx + 4.2 * sc_f, hy + 10.0 * sc_f]
-        arr_all = np.round(np.array([p_tip, p_r, p_n, p_l], dtype=np.float32) * 16.0).astype(np.int32)
-        wing_hi = np.round(np.array([p_tip, p_r, p_n], dtype=np.float32) * 16.0).astype(np.int32)
-        wing_lo = np.round(np.array([p_tip, p_n, p_l], dtype=np.float32) * 16.0).astype(np.int32)
-        cv2.polylines(ext_fx_front, [arr_all], True, (0.02, 0.05, 0.10, 0.96), max(2, int(round(0.95 * sc_f))), cv2.LINE_AA, shift=4)
-        cv2.fillConvexPoly(ext_fx_front, wing_hi, (0.95, 0.99, 1.00, 1.0), lineType=cv2.LINE_AA, shift=4)
-        cv2.fillConvexPoly(ext_fx_front, wing_lo, (0.62, 0.92, 1.00, 1.0), lineType=cv2.LINE_AA, shift=4)
-        cv2.polylines(ext_fx_front, [arr_all], True, (0.45, 0.96, 1.00, 0.95), max(1, int(round(0.26 * sc_f))), cv2.LINE_AA, shift=4)
-        cv2.circle(ext_fx_front, (int(round((hx + 4.6 * sc_f) * 16)), int(round((hy + 4.6 * sc_f) * 16))),
-                   max(2, int(round(0.65 * sc_f * 16))), (1.00, 0.74, 0.88, 1.0), -1, cv2.LINE_AA, shift=4)
+        # Crisp Vertex Pointer Starlight Cap pinned on exact stationary corner V0=(14,14) so click point never moves!
+        v0x, v0y, _ = _proj_3d_pt(np.array([-1.0, -1.0, -1.0], dtype=np.float32))
+        cv2.circle(ext_fx_front, (int(round(v0x * 16)), int(round(v0y * 16))),
+                   max(3, int(round(1.05 * sc_f * 16))), (0.04, 0.10, 0.18, 0.95), -1, cv2.LINE_AA, shift=4)
+        cv2.circle(ext_fx_front, (int(round(v0x * 16)), int(round(v0y * 16))),
+                   max(2, int(round(0.70 * sc_f * 16))), (0.96, 1.00, 1.00, 1.0), -1, cv2.LINE_AA, shift=4)
+        fl0 = 1.85 * sc_f
+        cv2.line(ext_fx_front, (int(round((v0x - fl0) * 16)), int(round(v0y * 16))), (int(round((v0x + fl0) * 16)), int(round(v0y * 16))),
+                 (0.78, 0.98, 1.00, 0.92), 1, cv2.LINE_AA, shift=4)
+        cv2.line(ext_fx_front, (int(round(v0x * 16)), int(round((v0y - fl0) * 16))), (int(round(v0x * 16)), int(round((v0y + fl0) * 16))),
+                 (0.78, 0.98, 1.00, 0.92), 1, cv2.LINE_AA, shift=4)
 
     # Layer composite: back orbital FX -> HDR HyperCube -> front orbital FX & unmistakable pointer tip
     canvas = np.zeros((ss, ss, 4), dtype=np.float32)
@@ -478,20 +458,18 @@ def render_replica_animated_cursor(
     c_core_np: np.ndarray,
     c_body_np: np.ndarray,
 ) -> Image.Image:
-    """Render animated 23-degree diamond-perspective 6-bounce HyperCube with custom prism lighting effects."""
+    """Render vertex-locked spinning 5-bounce HyperCube with 3D orbital rings & crystal sparks (hotspot never moves)."""
     tau = 2.0 * math.pi
-    # Quarter-turn (pi/2) turntable Y-spin matching the elevated 3/4 cube outline from user's reference
-    yaw = 0.785 + (phase % 1.0) * (math.pi * 0.5)
-    pitch = (0.40 if mode == "busy" else 0.36) + 0.03 * math.sin((phase % 1.0) * tau)
-    r_yaw = _rot3(1, yaw)
-    r_pitch = _rot3(0, pitch)
-    cam_rot = (r_pitch @ r_yaw).T
+    t = (phase % 1.0) * tau
+
     if mode == "busy":
+        r_world = _rot3(0, 0.36) @ _rot3(1, t)
+        cam_rot = r_world.T
         return _raytrace_replica_frame(
             size=size,
             cam_rot=cam_rot,
             d3=3.8,
-            sc_world=0.195,
+            sc_world=0.180,
             cx_px=size * 0.50,
             cy_px=size * 0.50,
             flip_y=True,
@@ -499,15 +477,28 @@ def render_replica_animated_cursor(
             phase=phase,
             show_fx=False,
         )
-    # Offset cube slightly closer to the (4, 4) prism spearhead with generous clearance for 1.80-1.94 orbital rings!
+
+    # Lock V0=(-1,-1,-1) analytically at (14, 14) in 64px space while spinning around body diagonal (like previous designs!)
+    p_off = 0.08 if mode == "hand" else 0.0
+    t_eff = ((phase + p_off) % 1.0) * tau
+    r_spin = _rot3(0, 0.12 * math.sin(t_eff * 2.0)) @ _rot3(2, t_eff)
+    r4 = _BASIS_DIAG @ r_spin @ _BASIS_DIAG.T
+    cam_rot = r4.T @ _CAM_LOCKED.T
+    d3 = 3.8
+    sc_world = 0.160
+
+    v0_cam = np.array([-1.0, -1.0, -1.0], dtype=np.float32) @ cam_rot
+    v0_xy = v0_cam[:2] * (d3 / max(0.85, d3 - float(v0_cam[2])))
+    tip_px = np.array([14.0 * size / 64.0, 14.0 * size / 64.0], dtype=np.float32)
+    center_px = tip_px - v0_xy * (size * sc_world)
     return _raytrace_replica_frame(
         size=size,
         cam_rot=cam_rot,
-        d3=3.8,
-        sc_world=0.168,
-        cx_px=size * 0.53,
-        cy_px=size * 0.54,
-        flip_y=True,
+        d3=d3,
+        sc_world=sc_world,
+        cx_px=float(center_px[0]),
+        cy_px=float(center_px[1]),
+        flip_y=False,
         n_bounces=5,
         phase=phase,
         show_fx=True,

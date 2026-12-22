@@ -50,7 +50,7 @@ def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
         if bstyle == "experimental_photo":
             return (2, 8)
         if bstyle == "replica_mirror":
-            return (4, 4)
+            return (14, 14)
         if bstyle in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3"):
             return (16, 16)
         if bstyle == "event_horizon":
