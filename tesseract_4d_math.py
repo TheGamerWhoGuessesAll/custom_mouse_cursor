@@ -66,35 +66,51 @@ def _build_cosmic_stars(count: int = 32) -> np.ndarray:
 COSMIC_STARS_4D = _build_cosmic_stars(32)
 
 
+# Canonical 6 square faces of the 8-vertex unit 3D cube [-1, 1]^3
+OUTER_FACES_3D: list[tuple[int, int, int, int]] = [
+    (0, 1, 3, 2), (4, 5, 7, 6),
+    (0, 1, 5, 4), (2, 3, 7, 6),
+    (0, 2, 6, 4), (1, 3, 7, 5),
+]
+
+# 3D orthonormal basis around body diagonal (1,1,1)/sqrt(3) for distortion-free spinning HyperCube
+_D3 = np.array([1.0, 1.0, 1.0]) / math.sqrt(3.0)
+_U1 = np.array([1.0, -1.0, 0.0]) / math.sqrt(2.0)
+_U2 = np.array([1.0, 1.0, -2.0]) / math.sqrt(6.0)
+_BASIS_3D_DIAG = np.stack([_U1, _U2, _D3], axis=1)
+
+
+def _rot_3d_to_4d(m3: np.ndarray) -> np.ndarray:
+    m4 = np.eye(4, dtype=np.float64)
+    m4[:3, :3] = m3
+    return m4
+
+
+def _build_3d_cam(view_dir: np.ndarray) -> np.ndarray:
+    vd = view_dir / np.linalg.norm(view_dir)
+    c1 = np.array([1.0, -1.0, 0.0])
+    c1 -= np.dot(c1, vd) * vd
+    c1 /= np.linalg.norm(c1)
+    c2 = np.cross(vd, c1)
+    c2 /= np.linalg.norm(c2)
+    return _rot_3d_to_4d(np.stack([c1, c2, vd], axis=1) @ _BASIS_3D_DIAG.T)
+
+
+_CAM_3D_SCULPTURE = _build_3d_cam(np.array([0.46, 0.46, -0.76]))
+
+
 def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], list[tuple[tuple[int, int, int, int], int]]]:
-    """Build dense 4D Infinity-Mirror Hypercube lattice + internal mirror chamber quads."""
-    verts_list: list[np.ndarray] = [VERTS_4D.copy()]  # Tier 0: indices 0..15 (primary outer crystal shell)
-    edges: list[tuple[int, int, int]] = [(i, j, 0) for i, j in EDGES_4D]
-    chamber_quads: list[tuple[tuple[int, int, int, int], int]] = []
-    offset = 16
-
-    def _add_4d_shell(scale: float, tier: int, add_quads: bool = False) -> int:
-        nonlocal offset
-        start = offset
-        verts_list.append(VERTS_4D * scale)
-        for i, j in EDGES_4D:
-            edges.append((offset + i, offset + j, tier))
-        if add_quads:
-            for a, b, c, d in FACES_4D:
-                chamber_quads.append(((offset + a, offset + b, offset + c, offset + d), tier))
-        offset += 16
-        return start
-
+    """Build HyperCube Infinity-Mirror Sculpture lattice: single crisp 3D outer cube + central core + 6 face mirrors + 8 corner pockets."""
     cube3d_v = np.array(
         [[1.0 if (i & (1 << b)) else -1.0 for b in range(3)] + [0.0] for i in range(8)],
         dtype=np.float64,
     )
     cube3d_e = [(i, j) for i in range(8) for j in range(i + 1, 8) if bin(i ^ j).count("1") == 1]
-    cube3d_f = [
-        (0, 1, 3, 2), (4, 5, 7, 6),
-        (0, 1, 5, 4), (2, 3, 7, 6),
-        (0, 2, 6, 4), (1, 3, 7, 5),
-    ]
+
+    verts_list: list[np.ndarray] = [cube3d_v.copy()]  # Tier 0: indices 0..7 (single crisp 3D outer glass cube)
+    edges: list[tuple[int, int, int]] = [(i, j, 0) for i, j in cube3d_e]
+    chamber_quads: list[tuple[tuple[int, int, int, int], int]] = []
+    offset = 8
 
     def _add_3d_chamber(cx: float, cy: float, cz: float, cw: float, half: float, tier: int, w_span: float = 0.0, add_quads: bool = False) -> int:
         nonlocal offset
@@ -110,21 +126,20 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
         for i, j in cube3d_e:
             edges.append((offset + i, offset + j, tier))
         if add_quads:
-            for a, b, c, d in cube3d_f:
+            for a, b, c, d in OUTER_FACES_3D:
                 chamber_quads.append(((offset + a, offset + b, offset + c, offset + d), tier))
         offset += 8
         return start
 
-    # Central Hero Tesseract (0.34) + Rose-Gold Core (0.18) + Singularity Cage (0.085)
-    hero_start = _add_4d_shell(0.34, 1, add_quads=True)
-    _add_4d_shell(0.18, 2, add_quads=True)
-    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.085, 3, w_span=0.022)
+    # Central Hero Cube (0.35) + Rose-Gold Core Cube (0.18)
+    hero_start = _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.35, 1, w_span=0.05, add_quads=True)
+    _add_3d_chamber(0.0, 0.0, 0.0, 0.0, 0.18, 2, w_span=0.03, add_quads=True)
 
-    # 8 Main Diagonal Corner Struts connecting outer cube (1.0) directly to central hero (0.34)
-    for k in range(16):
+    # 8 Main Diagonal Corner Struts connecting outer cube (0..7) directly to central hero (8..15)
+    for k in range(8):
         edges.append((k, hero_start + k, 7))
 
-    # 6 Primary Face-Mirror Reflected Cubes (±X, ±Y, ±Z) + inner core + 4 face-corner struts each
+    # 6 Primary Face-Mirror Reflected Cubes (±X, ±Y, ±Z) + 4 reflection struts to outer face corners
     face_axes = (
         (0, 1.0), (0, -1.0),
         (1, 1.0), (1, -1.0),
@@ -133,25 +148,20 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
     for axis, sign in face_axes:
         pos = [0.0, 0.0, 0.0]
         pos[axis] = 0.68 * sign
-        f_start = _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.20, 4, w_span=0.06, add_quads=True)
-        _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.085, 6, w_span=0.03)
-        # Connect the 4 outer-facing corners of the reflected cube to the outer cube's 4 corners on that face
+        f_start = _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.19, 4, w_span=0.04, add_quads=True)
         for ci in range(8):
             c_bit = (ci >> axis) & 1
             if (sign > 0 and c_bit == 1) or (sign < 0 and c_bit == 0):
-                outer_idx = ci + 8  # +W outer face corners
-                edges.append((f_start + ci, outer_idx, 7))
+                edges.append((f_start + ci, ci, 7))
 
-    # 8 Corner-Pocket Secondary Reflected Cubes (Tier 6) + 8 Deep 3rd-Bounce Corner Cubes (Tier 5)
-    for k in range(16):
-        vx, vy, vz, vw = VERTS_4D[k]
-        if vw > 0.0:
-            _add_3d_chamber(0.72 * vx, 0.72 * vy, 0.72 * vz, 0.12 * vw, 0.125, 6, w_span=0.05)
-            _add_3d_chamber(0.86 * vx, 0.86 * vy, 0.86 * vz, 0.06 * vw, 0.062, 5, w_span=0.03)
+    # 8 Corner-Pocket Secondary Reflected Cubes
+    for ci in range(8):
+        vx, vy, vz = cube3d_v[ci, 0], cube3d_v[ci, 1], cube3d_v[ci, 2]
+        _add_3d_chamber(0.72 * vx, 0.72 * vy, 0.72 * vz, 0.0, 0.11, 6, w_span=0.03)
 
-    # 2 Subtle Deep Wall Mirror Frames per outer face (visible on 256px+ closeups as Tier 8)
-    for f in FACES_4D:
-        f_verts = VERTS_4D[list(f)]
+    # 2 Subtle Deep Wall Mirror Frames per outer face (256px+ closeups as Tier 8)
+    for f in OUTER_FACES_3D:
+        f_verts = cube3d_v[list(f)]
         f_ctr = f_verts.mean(axis=0, keepdims=True)
         for s_step in (0.86, 0.68):
             inward = 1.0 - (1.0 - s_step) * 0.90
@@ -188,16 +198,18 @@ def project_tesseract_locked(
     """Project real 4D hypercube (plus optional cosmic stars & infinity-mirror lattice) with V0 pinned to hotspot."""
     tau = 2.0 * math.pi
     t = (phase % 1.0) * tau
-    r_perp = _rot_plane(1, 2, 0.20 + 0.08 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
-    r4 = _BASIS_DIAG @ r_perp @ _BASIS_DIAG.T
-    mat = r4.T @ _CAM_LOCKED.T
     if return_lattice:
+        r_3d = _rot_plane(1, 2, 0.14 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
+        r4 = _rot_3d_to_4d(_BASIS_3D_DIAG @ r_3d[:3, :3] @ _BASIS_3D_DIAG.T)
+        mat = r4.T @ _CAM_3D_SCULPTURE.T
         src = np.vstack([INF_VERTS_4D, COSMIC_STARS_4D])
-    elif return_stars:
-        src = np.vstack([VERTS_4D, COSMIC_STARS_4D])
+        xy, z3, w = _apply_4d_perspective(src @ mat, d4=4.5, d3=5.6)
     else:
-        src = VERTS_4D
-    xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.62, d3=5.45)
+        r_perp = _rot_plane(1, 2, 0.20 + 0.08 * math.sin(t * 2.0)) @ _rot_plane(0, 1, t)
+        r4 = _BASIS_DIAG @ r_perp @ _BASIS_DIAG.T
+        mat = r4.T @ _CAM_LOCKED.T
+        src = np.vstack([VERTS_4D, COSMIC_STARS_4D]) if return_stars else VERTS_4D
+        xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.62, d3=5.45)
 
     sc = size / 64.0
     tip_px = np.array([hx64 * sc, hy64 * sc], dtype=np.float64)
@@ -217,12 +229,21 @@ def project_tesseract_busy(
     return_lattice: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Project centered double-isoclinic 4D hypercube + interior cosmic stars/infinity lattice cleanly."""
-    t_q = (phase % 1.0) * (math.pi * 0.5)
-    r_iso = _rot_plane(0, 3, t_q) @ _rot_plane(1, 2, t_q)
-    r_view = _rot_plane(0, 2, 0.56) @ _rot_plane(0, 1, 0.14)
-    mat = (r_view @ r_iso).T
-    src = np.vstack([INF_VERTS_4D if return_lattice else VERTS_4D, COSMIC_STARS_4D])
-    xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.55, d3=5.35)
+    if return_lattice:
+        tau = 2.0 * math.pi
+        t = (phase % 1.0) * tau
+        r_spin = _rot_plane(0, 2, t) @ _rot_plane(0, 1, 0.42 + 0.18 * math.sin(t))
+        r_tilt = _rot_plane(1, 2, 0.48)
+        mat = (r_tilt @ r_spin).T
+        src = np.vstack([INF_VERTS_4D, COSMIC_STARS_4D])
+        xy, z3, w = _apply_4d_perspective(src @ mat, d4=4.5, d3=5.5)
+    else:
+        t_q = (phase % 1.0) * (math.pi * 0.5)
+        r_iso = _rot_plane(0, 3, t_q) @ _rot_plane(1, 2, t_q)
+        r_view = _rot_plane(0, 2, 0.56) @ _rot_plane(0, 1, 0.14)
+        mat = (r_view @ r_iso).T
+        src = np.vstack([VERTS_4D, COSMIC_STARS_4D])
+        xy, z3, w = _apply_4d_perspective(src @ mat, d4=3.55, d3=5.35)
     pts = xy * (size * scale_frac) + np.array([[size * 0.5, size * 0.5]], dtype=np.float64)
     nv = len(INF_VERTS_4D) if return_lattice else 16
     return pts[:nv], z3[:nv], w[:nv], pts[nv:], z3[nv:], w[nv:]

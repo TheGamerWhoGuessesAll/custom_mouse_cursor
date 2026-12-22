@@ -14,6 +14,7 @@ from tesseract_4d_math import (
     FACES_4D,
     INF_CHAMBER_QUADS,
     INF_EDGES_4D,
+    OUTER_FACES_3D,
     project_tesseract_busy,
     project_tesseract_free_fast,
     project_tesseract_locked,
@@ -2060,25 +2061,25 @@ def render_hypercube_4d_cursor(
 
     is_busy = (mode == "busy")
     if is_busy:
-        pts, z3, w, s_pts, s_z3, s_w = project_tesseract_busy(phase, ss, scale_frac=0.164, return_lattice=True)
+        pts, z3, w, s_pts, s_z3, s_w = project_tesseract_busy(phase, ss, scale_frac=0.182, return_lattice=True)
         tip_idx = -1
     else:
         p_off = 0.08 if mode == "hand" else 0.0
         pts, z3, w, s_pts, s_z3, s_w = project_tesseract_locked(
-            (phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.160, return_lattice=True
+            (phase + p_off) % 1.0, ss, hx64=16.0, hy64=16.0, px_scale_frac=0.178, return_lattice=True
         )
         tip_idx = 0
 
     depth = 0.58 * w + 0.42 * z3
     s_depth = 0.58 * s_w + 0.42 * s_z3
 
-    # Exact projected 4D center via hero inner shell (vertices 16..31)
-    core_xy = pts[16:32].mean(axis=0)
+    # Exact projected center via hero inner shell (vertices 8..15)
+    core_xy = pts[8:16].mean(axis=0)
     hx_c, hy_c = float(core_xy[0]), float(core_xy[1])
 
     # 1. Exact Crystal Silhouette & Deep Obsidian Mirror Interior
     hull_u8 = np.zeros((ss, ss), dtype=np.uint8)
-    faces_sorted = sorted(FACES_4D, key=lambda f: sum(depth[idx] for idx in f) * 0.25)
+    faces_sorted = sorted(OUTER_FACES_3D, key=lambda f: sum(depth[idx] for idx in f) * 0.25)
     face_polys: list[tuple[np.ndarray, float, float]] = []
     for f in faces_sorted:
         poly_f = np.array([[pts[idx, 0], pts[idx, 1]] for idx in f], dtype=np.float32)
@@ -2233,18 +2234,9 @@ def render_hypercube_4d_cursor(
     glass_rgb += echo_front
     echo_buf = echo_back * 0.24 + echo_front
 
-    # Shaded 3D Metallic Champagne-Rose Core Pearl Orb at (hx_c, hy_c) + subtle warm aura (zero washout!)
-    pearl_halo = np.exp(-r2_c / 0.018) * 0.30 + np.exp(-r2_c / 0.0028) * 0.55
-    glass_rgb += col_champagne[None, None, :] * (pearl_halo * 0.52)[..., None]
-    r_px = np.sqrt((gx - hx_c) ** 2 + (gy - hy_c) ** 2)
-    pearl_rad = max(0.85, 0.92 * sf)
-    orb_m = 1.0 - smoothstep(pearl_rad * 0.72, pearl_rad * 1.15, r_px)
-    if np.any(orb_m > 0.01):
-        spec_dx = gx - (hx_c - pearl_rad * 0.32)
-        spec_dy = gy - (hy_c - pearl_rad * 0.32)
-        orb_hi = np.exp(-(spec_dx * spec_dx + spec_dy * spec_dy) / max(0.18, (pearl_rad * 0.48) ** 2))
-        orb_col = col_champagne[None, None, :] * 0.55 + col_rose_pearl[None, None, :] * (0.45 + 0.85 * orb_hi[..., None])
-        glass_rgb = glass_rgb * (1.0 - orb_m[..., None] * 0.82) + orb_col * orb_m[..., None]
+    # Subtle warm rose-champagne core aura (no blurry white center blob so inner cube stays razor sharp)
+    pearl_halo = np.exp(-r2_c / 0.009) * 0.16
+    glass_rgb += col_champagne[None, None, :] * pearl_halo[..., None]
 
     # Subtle hairline concentric rose-pearl core interference rings + cardinal optical ticks
     if hi_detail:
