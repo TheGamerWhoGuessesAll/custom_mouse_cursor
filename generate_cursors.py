@@ -49,7 +49,9 @@ def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
         bstyle = cfg.get("border_style")
         if bstyle == "experimental_photo":
             return (2, 8)
-        if bstyle in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "replica_mirror"):
+        if bstyle == "replica_mirror":
+            return (10, 14)
+        if bstyle in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3"):
             return (16, 16)
         if bstyle == "event_horizon":
             return (15, 15)

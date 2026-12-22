@@ -99,12 +99,15 @@ def _raytrace_replica_frame(
     cy_px: float,
     flip_y: bool = False,
     n_bounces: int = 6,
+    phase: float = 0.0,
 ) -> Image.Image:
-    """Core vectorized optical raytracer for the calibrated HyperCube sculpture."""
+    """Core vectorized optical raytracer with animated prism caustics & corner glints."""
     ss = min(256, max(96, size * 2)) if size < 192 else size
     px_scale = ss / size
     cx_s = cx_px * px_scale
     cy_s = cy_px * px_scale
+    tau = 2.0 * math.pi
+    t_ph = (phase % 1.0) * tau
 
     inv_sc = 1.0 / (ss * sc_world)
     ys, xs = np.mgrid[0:ss, 0:ss].astype(np.float32)
@@ -146,22 +149,34 @@ def _raytrace_replica_frame(
     ndotv = np.abs(np.sum(d * n_enter, axis=-1))
     fresnel = 0.03 + 0.12 * ((1.0 - ndotv) ** 2.4)
 
-    # Physical smoked dark-slate glass sheen + localized electric cyan glow ONLY on top face (+Y)
+    # Smoked dark-slate glass sheen + sweeping holographic cyan/violet caustics + bright top diamond glow
     accum = np.zeros((n_rays, 3), dtype=np.float32)
-    # Soft studio glass sheen across visible panes
     pane_sheen = np.clip(0.5 + 0.35 * n_enter[:, 0] - 0.25 * p[:, 1], 0.0, 1.0)
-    accum += np.array([0.024, 0.044, 0.052], dtype=np.float32)[None, :] * (0.55 + 0.55 * pane_sheen)[:, None]
-    accum += np.array([0.10, 0.20, 0.26], dtype=np.float32)[None, :] * fresnel[:, None]
+    accum += np.array([0.022, 0.044, 0.058], dtype=np.float32)[None, :] * (0.55 + 0.55 * pane_sheen)[:, None]
+    accum += np.array([0.16, 0.42, 0.56], dtype=np.float32)[None, :] * fresnel[:, None]
 
-    # Top face (+Y) overhead turquoise-cyan reflection pool
+    # Sweeping volumetric prism caustic wave across the glass facets as it rotates
+    caustic_wave = 0.5 + 0.5 * np.sin(p[:, 0] * 2.4 - p[:, 2] * 2.1 + p[:, 1] * 1.4 + t_ph)
+    caustic_band = caustic_wave ** 3.0
+    accum += (
+        np.array([0.04, 0.36, 0.52], dtype=np.float32)[None, :] * (0.14 * caustic_band)[:, None]
+        + np.array([0.28, 0.14, 0.52], dtype=np.float32)[None, :] * (0.06 * (1.0 - caustic_wave) ** 3)[:, None]
+    )
+
+    # Top face (+Y) electric aquamarine-cyan diamond glow pool (from photo outline)
     is_top_face = (enter_axis == 1) & (n_enter[:, 1] > 0.5)
-    top_pool = np.exp(-((p[:, 0] ** 2 + p[:, 2] ** 2) / 0.52)) * 0.34 + 0.08
-    accum += np.where(is_top_face[:, None], np.array([0.05, 0.54, 0.78], dtype=np.float32)[None, :] * top_pool[:, None], 0.0)
+    top_pool = np.exp(-((p[:, 0] ** 2 + p[:, 2] ** 2) / 0.62)) * 0.40 + 0.10
+    accum += np.where(is_top_face[:, None], np.array([0.08, 0.68, 0.92], dtype=np.float32)[None, :] * top_pool[:, None], 0.0)
+
+    # Crisp cut-crystal vertex corner glints on outer glass corners
+    corner_d2 = np.min((np.abs(p) - 1.0) ** 2, axis=-1) + np.sum((np.abs(p) - 1.0) ** 2, axis=-1)
+    vertex_glint = np.exp(-corner_d2 / 0.0085) * 0.55
+    accum += np.array([0.68, 0.96, 1.00], dtype=np.float32)[None, :] * vertex_glint[:, None]
 
     p = p + d * 1e-3
     throughput = np.ones((n_rays, 3), dtype=np.float32)
-    # Neutral smoked-silver mirror reflectivity (keeps white/rose-gold cubes crisp through 5 bounces!)
-    mirror_tint = np.array([0.80, 0.85, 0.90], dtype=np.float32)
+    # Cool cyan-silver mirror reflectivity preserving champagne center & deep aquamarine reflections
+    mirror_tint = np.array([0.76, 0.87, 0.94], dtype=np.float32)
 
     a_s = _REP_A[None, :, :]
     v_s = _REP_V[None, :, :]
@@ -208,10 +223,15 @@ def _raytrace_replica_frame(
         bar_bevel = np.exp(-((dist[:, 12:32] - rad_s[:, 12:32] * 0.85) / (rad_s[:, 12:32] * 0.36)) ** 2) * 1.15
         led_glow[:, 12:32] = bar_bevel + np.exp(-dist2[:, 12:32] / (rad2_s[:, 12:32] * 1.8)) * 0.10
 
-        # Outer glass edges (0..11) strictly subtle bounce-0 bevel only
-        if bounce > 0:
-            led_glow[:, :12] *= 0.04
+        # Outer glass edges (0..11) crisp bounce-0 cyan-ice crystal rim; corner beams bright aquamarine
+        if bounce == 0:
+            led_glow[:, :12] *= 1.35
+        else:
+            led_glow[:, :12] *= 0.06
             led_glow[:, 12:20] *= 0.72
+
+        # Warm rose-champagne heart pulse on central core (40..51)
+        led_glow[:, 40:52] *= (1.0 + 0.16 * math.sin(t_ph))
 
         # Overhead cyan glow strictly near the ceiling (+Y > 0.35)
         y_hit = p[:, 1] + 0.5 * t_eff_seg * d[:, 1]
@@ -281,45 +301,23 @@ def render_replica_animated_cursor(
     c_core_np: np.ndarray,
     c_body_np: np.ndarray,
 ) -> Image.Image:
-    """Render animated rotating 6-bounce HyperCube Replica matching other cursor rotations."""
+    """Render animated 23-degree diamond-perspective 6-bounce HyperCube with custom prism lighting effects."""
     tau = 2.0 * math.pi
-    t = (phase % 1.0) * tau
-
-    if mode == "busy":
-        r_world = _rot3(0, 0.36) @ _rot3(1, t)
-        cam_rot = r_world.T
-        d3 = 3.9
-        sc_world = 0.178
-        return _raytrace_replica_frame(
-            size=size,
-            cam_rot=cam_rot,
-            d3=d3,
-            sc_world=sc_world,
-            cx_px=size * 0.5,
-            cy_px=size * 0.5,
-            flip_y=True,
-            n_bounces=6,
-        )
-
-    p_off = 0.08 if mode == "hand" else 0.0
-    t_eff = ((phase + p_off) % 1.0) * tau
-    r_spin = _rot3(0, 0.12 * math.sin(t_eff * 2.0)) @ _rot3(2, t_eff)
-    r4 = _BASIS_DIAG @ r_spin @ _BASIS_DIAG.T
-    cam_rot = r4.T @ _CAM_LOCKED.T
-    d3 = 3.9
-    sc_world = 0.176
-
-    v0_cam = np.array([-1.0, -1.0, -1.0], dtype=np.float32) @ cam_rot
-    v0_xy = v0_cam[:2] * (d3 / max(0.85, d3 - float(v0_cam[2])))
-    tip_px = np.array([16.0 * size / 64.0, 16.0 * size / 64.0], dtype=np.float32)
-    center_px = tip_px - v0_xy * (size * sc_world)
+    # Quarter-turn (pi/2) turntable Y-spin matching the elevated 3/4 cube outline from user's reference
+    yaw = 0.785 + (phase % 1.0) * (math.pi * 0.5)
+    pitch = (0.42 if mode == "busy" else 0.39) + 0.03 * math.sin((phase % 1.0) * tau)
+    r_yaw = _rot3(1, yaw)
+    r_pitch = _rot3(0, pitch)
+    cam_rot = (r_pitch @ r_yaw).T
+    sc_world = 0.222 if mode == "busy" else 0.232
     return _raytrace_replica_frame(
         size=size,
         cam_rot=cam_rot,
-        d3=d3,
+        d3=3.8,
         sc_world=sc_world,
-        cx_px=float(center_px[0]),
-        cy_px=float(center_px[1]),
-        flip_y=False,
+        cx_px=size * 0.50,
+        cy_px=size * 0.50,
+        flip_y=True,
         n_bounces=6,
+        phase=phase,
     )
