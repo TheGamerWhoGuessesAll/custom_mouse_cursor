@@ -67,6 +67,7 @@ VALID_BORDER_STYLES = (
     "prism_wave",
     "hypercube_4d",
     "experimental_mirror",
+    "experimental_mirror_v2",
     "event_horizon",
 )
 VALID_TRAIL_STYLES = (
@@ -137,8 +138,8 @@ def is_standalone_shape_cfg(cfg: dict | None) -> bool:
     if not isinstance(cfg, dict):
         return False
     return (
-        cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "event_horizon")
-        or cfg.get("preset") in ("tesseract_4d", "experimental_cube", "black_hole")
+        cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "event_horizon")
+        or cfg.get("preset") in ("tesseract_4d", "experimental_cube", "experimental_cube_v2", "black_hole")
     )
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -239,6 +240,23 @@ PRESETS: dict[str, dict[str, Any]] = {
         "default_trail_style": "hypercube_trail",
         "default_ripple_style": "tesseract_collapse",
         "signature": "6-Bounce Raytraced Optical Infinity-Mirror HyperCube",
+    },
+    "experimental_cube_v2": {
+        "label": "Experimental 2",
+        "primary_color": "#7b4dff",
+        "secondary_color": "#00e5ff",
+        "border_color": "#00e5ff",
+        "border_color_2": "#7b4dff",
+        "border_style": "experimental_mirror_v2",
+        "inside_colors": ["#00e5ff", "#7b4dff", "#00ffa6", "#eefcff"],
+        "core_color": "#eefcff",
+        "body_color": "#030816",
+        "trail_color": "#58e8ff",
+        "ripple_color": "#58e8ff",
+        "ripple_right_color": "#ffb49e",
+        "default_trail_style": "hypercube_trail",
+        "default_ripple_style": "tesseract_collapse",
+        "signature": "Dark-Glass Raytraced HyperCube with Solid Mirrored Core",
     },
     "black_hole": {
         "label": "Black Hole",
@@ -768,7 +786,7 @@ def sanitize_config(raw: dict[str, Any] | None) -> dict[str, Any]:
         cfg["trail_style"] = "laser"
     if cfg["trail_style"] == "prism_beam" and cfg["preset"] != "cyber_prism":
         cfg["trail_style"] = "laser"
-    if cfg["trail_style"] == "hypercube_trail" and cfg["preset"] not in ("tesseract_4d", "experimental_cube"):
+    if cfg["trail_style"] == "hypercube_trail" and cfg["preset"] not in ("tesseract_4d", "experimental_cube", "experimental_cube_v2"):
         cfg["trail_style"] = "laser"
     if cfg["trail_style"] == "event_horizon_wake" and cfg["preset"] != "black_hole":
         cfg["trail_style"] = "laser"
@@ -779,7 +797,7 @@ def sanitize_config(raw: dict[str, Any] | None) -> dict[str, Any]:
         cfg["ripple_style"] = "subtle"
     if cfg["ripple_style"] == "prism_shatter" and cfg["preset"] != "cyber_prism":
         cfg["ripple_style"] = "subtle"
-    if cfg["ripple_style"] == "tesseract_collapse" and cfg["preset"] not in ("tesseract_4d", "experimental_cube"):
+    if cfg["ripple_style"] == "tesseract_collapse" and cfg["preset"] not in ("tesseract_4d", "experimental_cube", "experimental_cube_v2"):
         cfg["ripple_style"] = "subtle"
     if cfg["ripple_style"] == "singularity_collapse" and cfg["preset"] != "black_hole":
         cfg["ripple_style"] = "subtle"
