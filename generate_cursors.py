@@ -50,7 +50,7 @@ def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
         if bstyle == "experimental_photo":
             return (2, 8)
         if bstyle == "replica_mirror":
-            return (10, 14)
+            return (4, 4)
         if bstyle in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3"):
             return (16, 16)
         if bstyle == "event_horizon":
@@ -3053,7 +3053,10 @@ def _render_and_save_variants(
                     jif_rate = 1
                 elif cfg.get("border_style") == "experimental_photo":
                     n_frames, jif_rate = 1, 60
-                elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "replica_mirror", "event_horizon"):
+                elif cfg.get("border_style") == "replica_mirror":
+                    n_frames = 60 if mode == "arrow" else 30
+                    jif_rate = 1
+                elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon"):
                     n_frames = 90 if mode == "arrow" else 45
                     jif_rate = 1  # Buttery 60 FPS 1.5s cycle, ~2x faster build!
                 elif any(a in ("chrono_pendulum", "frost_crystal", "shrine_torii", "orbital_satellites") for a in (cfg.get("addons") or [])):
@@ -3064,7 +3067,9 @@ def _render_and_save_variants(
             elif mode in ("busy", "ibeam"):
                 if cfg.get("border_style") == "experimental_photo" and mode == "busy":
                     n_frames, jif_rate = 1, 60
-                elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "replica_mirror", "event_horizon") and mode == "busy":
+                elif cfg.get("border_style") == "replica_mirror" and mode == "busy":
+                    n_frames, jif_rate = 30, 1
+                elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon") and mode == "busy":
                     n_frames, jif_rate = 45, 1
                 else:
                     n_frames, jif_rate = 60, 1
