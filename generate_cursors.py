@@ -2983,8 +2983,8 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
                 elif cfg.get("border_style") in ("hypercube_4d", "event_horizon"):
-                    n_frames = 60 if mode == "arrow" else 36
-                    jif_rate = 2  # Smooth 30 FPS 2.0s cycle, fast build!
+                    n_frames = 120 if mode == "arrow" else 72
+                    jif_rate = 1  # Buttery 60 FPS 2.0s cycle, safely under win32k 200-frame limit!
                 elif any(a in ("chrono_pendulum", "frost_crystal", "shrine_torii", "orbital_satellites") for a in (cfg.get("addons") or [])):
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
@@ -2993,8 +2993,8 @@ def _render_and_save_variants(variants: list[tuple[str, tuple[int, int]]], cfg: 
                     jif_rate = 1
             elif mode in ("busy", "ibeam"):
                 if cfg.get("border_style") in ("hypercube_4d", "event_horizon") and mode == "busy":
-                    n_frames = 36
-                    jif_rate = 2
+                    n_frames = 72
+                    jif_rate = 1
                 else:
                     n_frames = 60
                     jif_rate = 1
