@@ -46,6 +46,8 @@ def hex_to_np(hex_str: str) -> np.ndarray:
 def get_pointer_hotspot(cfg: dict | None = None) -> tuple[int, int]:
     if isinstance(cfg, dict):
         bstyle = cfg.get("border_style")
+        if bstyle == "experimental_photo":
+            return (2, 8)
         if bstyle in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3"):
             return (16, 16)
         if bstyle == "event_horizon":
@@ -2032,6 +2034,20 @@ def _draw_aa_line_f(img: np.ndarray, ax: float, ay: float, bx: float, by: float,
     )
 
 
+_PHOTO_CUTOUT_CACHE: Image.Image | None = None
+
+
+def render_photo_cutout_cursor(size: int) -> Image.Image:
+    """Render the static cutout of the real HyperCube infinity-mirror sculpture."""
+    global _PHOTO_CUTOUT_CACHE
+    if _PHOTO_CUTOUT_CACHE is None:
+        cut_path = os.path.join(OUT_DIR, "assets", "hypercube_photo_cutout.png")
+        _PHOTO_CUTOUT_CACHE = Image.open(cut_path).convert("RGBA")
+    if _PHOTO_CUTOUT_CACHE.size == (size, size):
+        return _PHOTO_CUTOUT_CACHE.copy()
+    return _PHOTO_CUTOUT_CACHE.resize((size, size), Image.Resampling.LANCZOS)
+
+
 def render_hypercube_4d_cursor(
     size: int,
     mode: str,
@@ -2623,6 +2639,8 @@ def render_violent_prism_frame(
             return render_experimental_v2_cursor(size, "busy", phase, c_border_neon, c_outline, c_core, c_body)
         if border_style == "experimental_mirror_v3":
             return render_experimental_v3_cursor(size, "busy", phase, c_border_neon, c_outline, c_core, c_body)
+        if border_style == "experimental_photo":
+            return render_photo_cutout_cursor(size)
         if border_style == "event_horizon":
             return render_black_hole_cursor(size, "busy", phase, c_border_neon, c_outline, c_core, c_body)
         cx, cy = 0.50, 0.50
@@ -2739,6 +2757,10 @@ def render_violent_prism_frame(
         em3_im = render_experimental_v3_cursor(size, mode, phase, c_border_neon, c_outline, c_core, c_body)
         em3_arr = np.asarray(em3_im, dtype=np.float32) / 255.0
         canvas = alpha_over(canvas, em3_arr[..., :3], em3_arr[..., 3])
+    elif border_style == "experimental_photo":
+        ep_im = render_photo_cutout_cursor(size)
+        ep_arr = np.asarray(ep_im, dtype=np.float32) / 255.0
+        canvas = alpha_over(canvas, ep_arr[..., :3], ep_arr[..., 3])
     elif border_style == "event_horizon":
         bh_im = render_black_hole_cursor(size, mode, phase, c_border_neon, c_outline, c_core, c_body)
         bh_arr = np.asarray(bh_im, dtype=np.float32) / 255.0
@@ -3013,6 +3035,8 @@ def _render_and_save_variants(
                 elif cfg.get("border_style") == "prism_refract":
                     n_frames = 120 if mode == "arrow" else 60
                     jif_rate = 1
+                elif cfg.get("border_style") == "experimental_photo":
+                    n_frames, jif_rate = 1, 60
                 elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon"):
                     n_frames = 90 if mode == "arrow" else 45
                     jif_rate = 1  # Buttery 60 FPS 1.5s cycle, ~2x faster build!
@@ -3022,7 +3046,9 @@ def _render_and_save_variants(
                 else:
                     n_frames, jif_rate = 90, 1
             elif mode in ("busy", "ibeam"):
-                if cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon") and mode == "busy":
+                if cfg.get("border_style") == "experimental_photo" and mode == "busy":
+                    n_frames, jif_rate = 1, 60
+                elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon") and mode == "busy":
                     n_frames, jif_rate = 45, 1
                 else:
                     n_frames, jif_rate = 60, 1
@@ -3040,7 +3066,7 @@ def _render_and_save_variants(
 
         target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
         ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
-        direct_4d = cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon") and (mode in ("arrow", "hand", "help", "busy"))
+        direct_4d = cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "experimental_photo", "event_horizon") and (mode in ("arrow", "hand", "help", "busy"))
         render_px = ani_px if direct_4d else (64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256)))
         shx = max(0, min(ani_px - 1, round(hx * ani_px / 64.0)))
         shy = max(0, min(ani_px - 1, round(hy * ani_px / 64.0)))
@@ -3124,7 +3150,7 @@ def build_chrono_anomaly_arrows(cfg: dict, cancel_cb=None):
     os.makedirs(chrono_dir, exist_ok=True)
     target_size = max(24, min(192, int(cfg.get("cursor_size", 32))))
     ani_px = max(32, min(256, int(round(target_size * _get_dpi_scale()))))
-    direct_4d = (cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3"))
+    direct_4d = (cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "experimental_photo"))
     render_px = ani_px if direct_4d else (64 if ani_px <= 48 else (96 if ani_px <= 96 else (128 if ani_px <= 128 else 256)))
     hx, hy = get_pointer_hotspot(cfg)
     shx = max(0, min(ani_px - 1, round(hx * ani_px / 64.0)))
