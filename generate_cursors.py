@@ -2048,8 +2048,8 @@ def render_photo_cutout_cursor(size: int) -> Image.Image:
     resized = _PHOTO_CUTOUT_CACHE.resize((size, size), Image.Resampling.LANCZOS)
     # Sharpen RGB channels only so the transparent outer boundary stays halo-free
     r, g, b, a = resized.split()
-    rad = 0.60 if size <= 128 else 0.75
-    pct = 110 if size <= 128 else 85
+    rad = 0.70 if size <= 128 else 0.80
+    pct = 135
     rgb_sharp = Image.merge("RGB", (r, g, b)).filter(ImageFilter.UnsharpMask(radius=rad, percent=pct, threshold=2))
     rs, gs, bs = rgb_sharp.split()
     return Image.merge("RGBA", (rs, gs, bs, a))
