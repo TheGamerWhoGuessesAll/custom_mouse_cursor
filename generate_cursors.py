@@ -3054,7 +3054,7 @@ def _render_and_save_variants(
                 elif cfg.get("border_style") == "experimental_photo":
                     n_frames, jif_rate = 1, 60
                 elif cfg.get("border_style") == "replica_mirror":
-                    n_frames = 60 if mode == "arrow" else 30
+                    n_frames = 120 if mode == "arrow" else 45
                     jif_rate = 1
                 elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon"):
                     n_frames = 90 if mode == "arrow" else 45
@@ -3068,7 +3068,7 @@ def _render_and_save_variants(
                 if cfg.get("border_style") == "experimental_photo" and mode == "busy":
                     n_frames, jif_rate = 1, 60
                 elif cfg.get("border_style") == "replica_mirror" and mode == "busy":
-                    n_frames, jif_rate = 30, 1
+                    n_frames, jif_rate = 45, 1
                 elif cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon") and mode == "busy":
                     n_frames, jif_rate = 45, 1
                 else:
