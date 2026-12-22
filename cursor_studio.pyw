@@ -112,6 +112,7 @@ BORDER_LABELS = {
     "hypercube_4d": "4D Hypercube Projection",
     "experimental_mirror": "Raytraced 6-Bounce Optical Infinity-Mirror Cube",
     "experimental_mirror_v2": "Dark-Glass Raytraced HyperCube with Solid Mirrored Core",
+    "experimental_mirror_v3": "True Infinity-Mirror 6-Bounce Receding Cube Lattice",
     "event_horizon": "Relativistic Accretion & Event Horizon",
 }
 
@@ -241,7 +242,7 @@ def make_border_icon_pil(style: str, c1_hex: str, c2_hex: str, size: int = 16) -
         d.line(pts2, fill=c2, width=4)
         d.ellipse([13, 13, 19, 19], fill=cw)
 
-    elif style in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2"):
+    elif style in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3"):
         # 4D Tesseract miniature icon (nested Schlegel outer/inner squares + diagonal hyper-struts + glowing vertex)
         o_pts = [(5, 5), (27, 5), (27, 27), (5, 27)]
         i_pts = [(11, 11), (21, 11), (21, 21), (11, 21)]
@@ -1437,7 +1438,7 @@ class CursorStudioApp(tk.Tk):
                 highlightthickness=2 if active else 1,
                 highlightbackground=ACCENT if active else "#24557a",
             )
-        elif preset in ("tesseract_4d", "experimental_cube", "experimental_cube_v2"):
+        elif preset in ("tesseract_4d", "experimental_cube", "experimental_cube_v2", "experimental_cube_v3"):
             active = cur_t == "hypercube_trail"
             if not self.dismantle_trail_wrap.winfo_ismapped():
                 self.dismantle_trail_wrap.pack(fill="x", pady=(0, 8), after=self.seg_trail)
@@ -1504,7 +1505,7 @@ class CursorStudioApp(tk.Tk):
                 highlightthickness=2 if active else 1,
                 highlightbackground=ACCENT if active else "#24557a",
             )
-        elif preset in ("tesseract_4d", "experimental_cube", "experimental_cube_v2"):
+        elif preset in ("tesseract_4d", "experimental_cube", "experimental_cube_v2", "experimental_cube_v3"):
             active = cur_r == "tesseract_collapse"
             if not self.cleave_ripple_wrap.winfo_ismapped():
                 self.cleave_ripple_wrap.pack(fill="x", pady=(0, 8), after=self.seg_ripple)
@@ -1572,14 +1573,14 @@ class CursorStudioApp(tk.Tk):
         elif cfg_snap.get("border_style") == "prism_refract":
             n_prev = 180
             self._preview_fps = 60.0
-        elif cfg_snap.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "event_horizon"):
+        elif cfg_snap.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon"):
             n_prev = 60
             self._preview_fps = 30.0
         else:
             n_prev = 120
             self._preview_fps = 60.0
 
-        direct_4d = cfg_snap.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "event_horizon")
+        direct_4d = cfg_snap.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon")
         src_px = prev_px if direct_4d else (64 if prev_px <= 48 else (96 if prev_px <= 96 else 128))
         if not self._preview_tk_frames:
             p0 = phase_plan[0] if phase_plan is not None else None
@@ -1834,7 +1835,7 @@ class CursorStudioApp(tk.Tk):
             return
         if val == "prism_beam" and self.cfg.get("preset") != "cyber_prism":
             return
-        if val == "hypercube_trail" and self.cfg.get("preset") not in ("tesseract_4d", "experimental_cube", "experimental_cube_v2"):
+        if val == "hypercube_trail" and self.cfg.get("preset") not in ("tesseract_4d", "experimental_cube", "experimental_cube_v2", "experimental_cube_v3"):
             return
         if val == "event_horizon_wake" and self.cfg.get("preset") != "black_hole":
             return
@@ -1852,7 +1853,7 @@ class CursorStudioApp(tk.Tk):
             return
         if val == "prism_shatter" and self.cfg.get("preset") != "cyber_prism":
             return
-        if val == "tesseract_collapse" and self.cfg.get("preset") not in ("tesseract_4d", "experimental_cube", "experimental_cube_v2"):
+        if val == "tesseract_collapse" and self.cfg.get("preset") not in ("tesseract_4d", "experimental_cube", "experimental_cube_v2", "experimental_cube_v3"):
             return
         if val == "singularity_collapse" and self.cfg.get("preset") != "black_hole":
             return
@@ -1993,7 +1994,7 @@ class CursorStudioApp(tk.Tk):
     def _get_apply_mode_key(self, cfg: dict) -> str:
         if cfg.get("border_style") == "dismantle":
             return "dismantle"
-        if cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "event_horizon"):
+        if cfg.get("border_style") in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon"):
             return "hypercube_4d"
         if cfg.get("preset") == "celestial_nebula" and cfg.get("outside_effect") == "celestial_cosmos":
             return "celestial"
@@ -2196,7 +2197,7 @@ class CursorStudioApp(tk.Tk):
                     n_frames, dur_ms = 200, 50  # Full 10.0s loop @ 20 FPS (clean Discord file size!)
                 elif (
                     (preset == "celestial_nebula" and cfg_snap.get("outside_effect") == "celestial_cosmos")
-                    or bstyle in ("prism_refract", "hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "event_horizon")
+                    or bstyle in ("prism_refract", "hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon")
                 ):
                     n_frames, dur_ms = 120, 33  # Full 4.0s loop @ 30 FPS
                 else:
@@ -2225,7 +2226,7 @@ class CursorStudioApp(tk.Tk):
                     cd.text((12, 10), header_title, fill=accent_rgb)
                     cd.text((card_w - 64, 10), f"{n_frames * dur_ms / 1000.0:.1f}s LOOP", fill=(140, 160, 195))
 
-                    _gif_dither = Image.Dither.FLOYDSTEINBERG if bstyle in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "event_horizon") else Image.Dither.NONE
+                    _gif_dither = Image.Dither.FLOYDSTEINBERG if bstyle in ("hypercube_4d", "experimental_mirror", "experimental_mirror_v2", "experimental_mirror_v3", "event_horizon") else Image.Dither.NONE
 
                     def _r_dark(idx: int) -> Image.Image:
                         im = render_violent_prism_frame(render_sz, idx, n_frames, mode=export_mode, cfg=cfg_snap)
