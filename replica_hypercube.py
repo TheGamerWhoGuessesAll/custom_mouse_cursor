@@ -1,4 +1,5 @@
 import math
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -16,40 +17,40 @@ def _build_replica_geometry():
     col_list = []
     rad_list = []
 
-    # 1. Outer glass mitered seams (0..11) — subtle smoked slate glass bevel (NO neon cyan lines)
+    # 1. Outer glass mitered seams (0..11) — crisp icy-aquamarine crystal bevels
     for i, j in cube_e:
         a_list.append(cube_v[i] * 0.995)
         b_list.append(cube_v[j] * 0.995)
-        col_list.append([0.16, 0.22, 0.26])
-        rad_list.append(0.011)
+        col_list.append([0.14, 0.72, 0.92])
+        rad_list.append(0.013)
 
-    # 2. 8 Outer corner acrylic/steel beams (12..19) — thick smoked-silver beams catching studio light
+    # 2. 8 Outer corner acrylic/steel beams (12..19) — electric turquoise/aquamarine glass rods
     for k in range(8):
         a_list.append(cube_v[k] * 0.33)
         b_list.append(cube_v[k] * 0.995)
-        col_list.append([0.48, 0.54, 0.64])
-        rad_list.append(0.033)
+        col_list.append([0.24, 0.84, 0.98])
+        rad_list.append(0.032)
 
-    # 3. Inner Tesseract Cage (20..31) — ±0.33 crisp silver-lavender / icy-violet LED bars
+    # 3. Inner Tesseract Cage (20..31) — ±0.33 ice-white with cyan/lavender shimmer
     for i, j in cube_e:
         a_list.append(cube_v[i] * 0.33)
         b_list.append(cube_v[j] * 0.33)
-        col_list.append([0.86, 0.88, 1.00])
-        rad_list.append(0.021)
+        col_list.append([0.78, 0.92, 1.00])
+        rad_list.append(0.022)
 
-    # 4. 8 Inner Tesseract Connectors (32..39) — ±0.135 -> ±0.33 bright lavender-white LED bars
+    # 4. 8 Inner Tesseract Connectors (32..39) — ±0.135 -> ±0.33 rose-lavender / ice-white LEDs
     for k in range(8):
         a_list.append(cube_v[k] * 0.135)
         b_list.append(cube_v[k] * 0.33)
-        col_list.append([0.92, 0.91, 1.00])
-        rad_list.append(0.017)
+        col_list.append([1.00, 0.80, 0.94])
+        rad_list.append(0.018)
 
-    # 5. Central Heart Core Cube (40..51) — ±0.135 crisp warm champagne-peach LED edges
+    # 5. Central Heart Core Cube (40..51) — ±0.135 hot champagne-rose/pink LED core
     for i, j in cube_e:
         a_list.append(cube_v[i] * 0.135)
         b_list.append(cube_v[j] * 0.135)
-        col_list.append([1.00, 0.86, 0.78])
-        rad_list.append(0.015)
+        col_list.append([1.00, 0.68, 0.82])
+        rad_list.append(0.017)
 
     a_arr = np.array(a_list, dtype=np.float32)
     b_arr = np.array(b_list, dtype=np.float32)
@@ -149,34 +150,41 @@ def _raytrace_replica_frame(
     ndotv = np.abs(np.sum(d * n_enter, axis=-1))
     fresnel = 0.03 + 0.12 * ((1.0 - ndotv) ** 2.4)
 
-    # Smoked dark-slate glass sheen + sweeping holographic cyan/violet caustics + bright top diamond glow
+    # Smoked dark-teal glass sheen + chromatic Fresnel dispersion + bright aquamarine top diamond + rose center aura
     accum = np.zeros((n_rays, 3), dtype=np.float32)
     pane_sheen = np.clip(0.5 + 0.35 * n_enter[:, 0] - 0.25 * p[:, 1], 0.0, 1.0)
-    accum += np.array([0.022, 0.044, 0.058], dtype=np.float32)[None, :] * (0.55 + 0.55 * pane_sheen)[:, None]
-    accum += np.array([0.16, 0.42, 0.56], dtype=np.float32)[None, :] * fresnel[:, None]
+    accum += np.array([0.018, 0.056, 0.072], dtype=np.float32)[None, :] * (0.55 + 0.55 * pane_sheen)[:, None]
 
-    # Sweeping volumetric prism caustic wave across the glass facets as it rotates
-    caustic_wave = 0.5 + 0.5 * np.sin(p[:, 0] * 2.4 - p[:, 2] * 2.1 + p[:, 1] * 1.4 + t_ph)
-    caustic_band = caustic_wave ** 3.0
+    # Prismatic RGB Fresnel sheen shifting across grazing glass edges
+    prism_shift = 0.5 + 0.5 * np.sin(p[:, 0] * 3.2 + p[:, 2] * 2.8 + t_ph)
+    fres_col = (
+        np.array([0.12, 0.86, 1.00], dtype=np.float32)[None, :] * (0.65 + 0.35 * prism_shift)[:, None]
+        + np.array([0.82, 0.42, 0.98], dtype=np.float32)[None, :] * (0.35 * (1.0 - prism_shift))[:, None]
+    )
+    accum += fres_col * (fresnel * 1.35)[:, None]
+
+    # Sweeping volumetric prism caustic wave + god-ray light shafts across the crystal panes
+    caustic_wave = 0.5 + 0.5 * np.sin(p[:, 0] * 2.8 - p[:, 2] * 2.4 + p[:, 1] * 1.6 + t_ph)
+    caustic_band = caustic_wave ** 2.6
     accum += (
-        np.array([0.04, 0.36, 0.52], dtype=np.float32)[None, :] * (0.14 * caustic_band)[:, None]
-        + np.array([0.28, 0.14, 0.52], dtype=np.float32)[None, :] * (0.06 * (1.0 - caustic_wave) ** 3)[:, None]
+        np.array([0.05, 0.52, 0.68], dtype=np.float32)[None, :] * (0.14 * caustic_band)[:, None]
+        + np.array([0.48, 0.20, 0.76], dtype=np.float32)[None, :] * (0.08 * (1.0 - caustic_wave) ** 2.8)[:, None]
     )
 
-    # Top face (+Y) electric aquamarine-cyan diamond glow pool (from photo outline)
+    # Top face (+Y) electric turquoise-cyan volumetric glow pool
     is_top_face = (enter_axis == 1) & (n_enter[:, 1] > 0.5)
-    top_pool = np.exp(-((p[:, 0] ** 2 + p[:, 2] ** 2) / 0.62)) * 0.40 + 0.10
-    accum += np.where(is_top_face[:, None], np.array([0.08, 0.68, 0.92], dtype=np.float32)[None, :] * top_pool[:, None], 0.0)
+    top_pool = np.exp(-((p[:, 0] ** 2 + p[:, 2] ** 2) / 0.68)) * 0.42 + 0.10
+    accum += np.where(is_top_face[:, None], np.array([0.06, 0.74, 0.92], dtype=np.float32)[None, :] * top_pool[:, None], 0.0)
 
-    # Crisp cut-crystal vertex corner glints on outer glass corners
+    # Crisp cut-crystal vertex corner star glints on outer glass corners
     corner_d2 = np.min((np.abs(p) - 1.0) ** 2, axis=-1) + np.sum((np.abs(p) - 1.0) ** 2, axis=-1)
-    vertex_glint = np.exp(-corner_d2 / 0.0085) * 0.55
-    accum += np.array([0.68, 0.96, 1.00], dtype=np.float32)[None, :] * vertex_glint[:, None]
+    vertex_glint = np.exp(-corner_d2 / 0.011) * 0.85
+    accum += np.array([0.75, 0.98, 1.00], dtype=np.float32)[None, :] * vertex_glint[:, None]
 
     p = p + d * 1e-3
     throughput = np.ones((n_rays, 3), dtype=np.float32)
-    # Cool cyan-silver mirror reflectivity preserving champagne center & deep aquamarine reflections
-    mirror_tint = np.array([0.76, 0.87, 0.94], dtype=np.float32)
+    # Rich turquoise-silver mirror reflectivity preserving both hot rose core and glowing aqua chambers
+    mirror_tint = np.array([0.76, 0.90, 0.95], dtype=np.float32)
 
     a_s = _REP_A[None, :, :]
     v_s = _REP_V[None, :, :]
@@ -218,28 +226,38 @@ def _raytrace_replica_frame(
         dist2 = np.sum(diff * diff, axis=-1)
         dist = np.sqrt(dist2 + 1e-10)
 
-        led_glow = np.exp(-dist2 / (rad2_s * 0.42)) * 1.65 + np.exp(-dist2 / (rad2_s * 1.8)) * 0.12
+        # Volumetric LED glow: razor core + rich internal light scatter + flowing photon pulses along struts!
+        led_glow = (
+            np.exp(-dist2 / (rad2_s * 0.42)) * 1.65
+            + np.exp(-dist2 / (rad2_s * 3.8)) * 0.28
+        )
+        # Animated traveling photon pulses racing along struts & reflecting through all 6 mirror bounces
+        photon_pulse = 1.0 + 0.38 * (0.5 + 0.5 * np.sin(t_c * math.pi * 2.0 - t_ph + bounce * 0.7)) ** 2.0
+        led_glow *= photon_pulse
+
         # Dual-edge acrylic/metal bar profile for outer corner beams (12..19) & inner cage bars (20..31)
-        bar_bevel = np.exp(-((dist[:, 12:32] - rad_s[:, 12:32] * 0.85) / (rad_s[:, 12:32] * 0.36)) ** 2) * 1.15
-        led_glow[:, 12:32] = bar_bevel + np.exp(-dist2[:, 12:32] / (rad2_s[:, 12:32] * 1.8)) * 0.10
+        bar_bevel = np.exp(-((dist[:, 12:32] - rad_s[:, 12:32] * 0.85) / (rad_s[:, 12:32] * 0.38)) ** 2) * 1.25
+        led_glow[:, 12:32] = (bar_bevel + np.exp(-dist2[:, 12:32] / (rad2_s[:, 12:32] * 3.6)) * 0.26) * photon_pulse[:, 12:32]
 
-        # Outer glass edges (0..11) crisp bounce-0 cyan-ice crystal rim; corner beams bright aquamarine
+        # Outer glass edges (0..11) crisp bounce-0 aquamarine crystal rim
         if bounce == 0:
-            led_glow[:, :12] *= 1.35
+            led_glow[:, :12] *= 1.40
         else:
-            led_glow[:, :12] *= 0.06
-            led_glow[:, 12:20] *= 0.72
+            led_glow[:, :12] *= 0.14
+            led_glow[:, 12:20] *= 0.78
 
-        # Warm rose-champagne heart pulse on central core (40..51)
-        led_glow[:, 40:52] *= (1.0 + 0.16 * math.sin(t_ph))
+        # Hot rose-pink/champagne core radiance + warm central halo inside the heart cube
+        led_glow[:, 40:52] *= (1.28 + 0.22 * math.sin(t_ph))
+        core_halo = np.exp(-np.min(dist2[:, 32:52], axis=-1) / (0.045 * 0.045)) * 0.34
+        accum += throughput * np.array([1.00, 0.52, 0.78], dtype=np.float32)[None, :] * core_halo[:, None] / (1.0 + 0.18 * bounce)
 
-        # Overhead cyan glow strictly near the ceiling (+Y > 0.35)
+        # Vivid overhead aquamarine-cyan volumetric wash in upper glass (+Y) and mirror corners
         y_hit = p[:, 1] + 0.5 * t_eff_seg * d[:, 1]
-        cyan_wash = np.clip((y_hit - 0.25) / 0.75, 0.0, 1.0) ** 1.6
+        cyan_wash = np.clip((y_hit + 0.10) / 1.10, 0.0, 1.0) ** 1.4
         contrib = led_glow @ _REP_COL
-        contrib += (led_glow[:, 12:40].sum(axis=1)[:, None] * np.array([0.04, 0.42, 0.66], dtype=np.float32)[None, :]) * cyan_wash[:, None]
+        contrib += (led_glow[:, 12:40].sum(axis=1)[:, None] * np.array([0.03, 0.38, 0.56], dtype=np.float32)[None, :]) * cyan_wash[:, None]
 
-        bounce_fade = 1.0 / (1.0 + 0.12 * bounce)
+        bounce_fade = 1.0 / (1.0 + 0.14 * bounce)
         accum += throughput * contrib * bounce_fade
 
         # Physical dark smoked-glass/metal occlusion on outer corner beams (12..19) & inner cage bars (20..31) & solid core
@@ -255,11 +273,20 @@ def _raytrace_replica_frame(
         d[np.arange(n_rays), hit_axis] *= -1.0
         throughput *= mirror_tint[None, :]
 
-    rgb = accum / (1.0 + accum * 0.38)
-    np.clip(rgb, 0.0, 1.0, out=rgb)
+    # Optical crystal HDR bloom: add soft volumetric halation without washing out dark mirror voids
+    raw_canvas = np.zeros((ss, ss, 3), dtype=np.float32)
+    raw_canvas[idx_y, idx_x] = accum
+    bright_only = np.maximum(0.0, raw_canvas - 0.65)
+    sf = ss / 128.0
+    bloom_tight = cv2.GaussianBlur(bright_only, (0, 0), sigmaX=max(0.75, 1.0 * sf), sigmaY=max(0.75, 1.0 * sf))
+    bloom_wide = cv2.GaussianBlur(bright_only, (0, 0), sigmaX=max(1.6, 2.6 * sf), sigmaY=max(1.6, 2.6 * sf))
+    hdr_bloomed = raw_canvas + bloom_tight * 0.28 + bloom_wide * 0.16
+
+    tone_full = hdr_bloomed / (1.0 + hdr_bloomed * 0.42)
+    np.clip(tone_full, 0.0, 1.0, out=tone_full)
 
     canvas = np.zeros((ss, ss, 4), dtype=np.float32)
-    canvas[idx_y, idx_x, :3] = rgb
+    canvas[:, :, :3] = tone_full
     canvas[:, :, 3] = alpha_map
     out_u8 = np.round(np.clip(canvas, 0.0, 1.0) * 255.0).astype(np.uint8)
     im = Image.fromarray(out_u8, "RGBA")
