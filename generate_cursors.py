@@ -2159,7 +2159,7 @@ def render_hypercube_4d_cursor(
     t_echo = 1 if ss < 380 else max(1, int(round(0.24 * sf)))
     t_mid = max(1, int(round(0.28 * sf)))
     skip_micro = size <= 44
-    hi_detail = size >= 96
+    hi_detail = size >= 160
 
     # Subtle cobalt-blue holographic interference micro-grid etched into frontmost glass panes (zoom-in detail!)
     if hi_detail and len(face_polys) >= 4:
@@ -2193,18 +2193,20 @@ def render_hypercube_4d_cursor(
         bx, by = float(pts[j, 0]), float(pts[j, 1])
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
         is_front = (dm_e >= 0.05) or (tier in (2, 3))
+        if not is_front and tier in (5, 7) and size <= 128:
+            continue
         target_buf = echo_front if is_front else echo_back
-        depth_falloff = 1.0 if is_front else (0.58 + 0.42 * u)
+        depth_falloff = 1.0 if is_front else (0.42 + 0.42 * u)
         if tier == 8:  # Gen-4 ultra-tiny corner singularity micro-cubes & deep tunnel rings
             bright = (0.12 + 0.34 * u) * depth_falloff
             col = col_deep_echo * 0.48 + col_aqua * 0.52
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
         elif tier in (5, 7):  # Deep mirror wall echoes, deep corner nested generations & connected miter baffles
-            bright = (0.11 + 0.36 * (u ** 1.20)) * (0.52 + 0.48 * lod) * depth_falloff
+            bright = (0.09 + 0.34 * (u ** 1.35)) * (0.52 + 0.48 * lod) * depth_falloff
             col = col_deep_echo * (1.0 - 0.52 * u) + col_aqua * (0.52 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
         elif tier == 6:  # Concentric receding wall mirror tunnels + side-window virtual chambers
-            bright = (0.26 + 0.66 * (u ** 1.05)) * (0.58 + 0.42 * lod) * depth_falloff
+            bright = (0.28 + 0.70 * (u ** 1.15)) * (0.58 + 0.42 * lod) * depth_falloff
             col = col_deep_echo * (0.40 - 0.32 * u) + col_mint_aqua * (0.60 + 0.32 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
         elif tier == 4:  # 16 Connected outer/inner corner-pocket mirror chambers
@@ -2222,10 +2224,10 @@ def render_hypercube_4d_cursor(
 
     # Two-Pass Glass Depth Occlusion: composite back reflections -> strong mid-plane obsidian absorption -> front reflections!
     glass_rgb += echo_back
-    mid_absorb = 0.28 + 0.16 * (1.0 - np.exp(-r2_c / 0.45))
+    mid_absorb = 0.22 + 0.14 * (1.0 - np.exp(-r2_c / 0.45))
     glass_rgb *= mid_absorb[..., None]
     glass_rgb += echo_front
-    echo_buf = echo_back * 0.30 + echo_front
+    echo_buf = echo_back * 0.24 + echo_front
 
     # Shaded 3D Metallic Champagne-Rose Core Pearl Orb at (hx_c, hy_c) + subtle warm aura (zero washout!)
     pearl_halo = np.exp(-r2_c / 0.018) * 0.30 + np.exp(-r2_c / 0.0028) * 0.55
