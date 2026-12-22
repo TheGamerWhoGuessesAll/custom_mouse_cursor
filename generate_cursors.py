@@ -2118,8 +2118,8 @@ def render_hypercube_4d_cursor(
         fcx = float(poly_f[:, 0].mean())
         fcy = float(poly_f[:, 1].mean())
         glint_dot = max(0.0, ((fcx - hx_c) * lx_d + (fcy - hy_c) * ly_d) / max(6.0, 18.0 * sf))
-        glaze_amt = (0.008 + 0.032 * u * u + 0.065 * glint_dot * u)
-        pane_col = col_abyss * (1.0 - 0.4 * u) + col_aqua * (0.20 * u + 0.30 * glint_dot * u)
+        glaze_amt = (0.014 + 0.048 * u * u + 0.085 * glint_dot * u)
+        pane_col = col_abyss * (1.0 - 0.35 * u) + col_aqua * (0.28 * u + 0.36 * glint_dot * u)
         poly_s = np.round(poly_f * 16.0).astype(np.int32)
         cv2.fillConvexPoly(glaze_rgb, poly_s, tuple(float(v) for v in (pane_col * glaze_amt)), lineType=cv2.LINE_AA, shift=4)
         cv2.polylines(glaze_rgb, [poly_s], True, tuple(float(v) for v in (col_aqua * (0.06 + 0.14 * u))), w_pane, cv2.LINE_AA, shift=4)
@@ -2203,20 +2203,20 @@ def render_hypercube_4d_cursor(
             col = col_deep_echo * 0.55 + col_aqua * 0.45
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
         elif tier == 7:  # Diagonal corner struts & face-reflection struts
-            bright = (0.16 + 0.34 * (u ** 1.15)) * depth_falloff
-            col = col_deep_echo * (1.0 - 0.55 * u) + col_aqua * (0.55 * u)
+            bright = (0.28 + 0.48 * (u ** 1.05)) * depth_falloff
+            col = col_aqua * (0.55 - 0.25 * u) + col_ice * (0.45 + 0.25 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
         elif tier == 5:  # 3rd-bounce deep corner reflections fading into obsidian void
             bright = (0.14 + 0.32 * (u ** 1.20)) * (0.55 + 0.45 * lod) * depth_falloff
             col = col_deep_echo * (0.85 - 0.35 * u) + col_aqua * (0.15 + 0.35 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 6:  # 2nd-bounce corner-pocket & face-inner reflected cubes
-            bright = (0.28 + 0.54 * (u ** 1.10)) * (0.62 + 0.38 * lod) * depth_falloff
-            col = col_deep_echo * (0.35 - 0.25 * u) + col_mint_aqua * (0.65 + 0.25 * u)
+        elif tier == 6:  # 2nd-bounce corner-pocket reflected cubes
+            bright = (0.34 + 0.56 * (u ** 1.05)) * (0.65 + 0.35 * lod) * depth_falloff
+            col = col_deep_echo * (0.25 - 0.15 * u) + col_mint_aqua * (0.75 + 0.15 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
         elif tier == 4:  # 1st-bounce 6 face-mirror reflected cubes
-            bright = (0.44 + 0.72 * (u ** 1.05)) * (0.72 + 0.28 * lod) * depth_falloff
-            col = col_mint_aqua * (1.0 - 0.38 * u) + col_white * (0.38 * u)
+            bright = (0.52 + 0.68 * (u ** 1.02)) * (0.75 + 0.25 * lod) * depth_falloff
+            col = col_ice * (0.65 - 0.25 * u) + col_white * (0.35 + 0.25 * u)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
         elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.18)
             bright = 0.36 + 0.40 * u
@@ -2227,9 +2227,9 @@ def render_hypercube_4d_cursor(
             col = col_rose_pearl * 0.85 + col_champagne * 0.15
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
 
-    # Two-Pass Glass Depth Occlusion: composite back reflections -> strong mid-plane obsidian absorption -> front reflections!
+    # Two-Pass Glass Depth Occlusion: composite back reflections -> mid-plane obsidian absorption -> front reflections!
     glass_rgb += echo_back
-    mid_absorb = 0.22 + 0.14 * (1.0 - np.exp(-r2_c / 0.45))
+    mid_absorb = 0.30 + 0.18 * (1.0 - np.exp(-r2_c / 0.45))
     glass_rgb *= mid_absorb[..., None]
     glass_rgb += echo_front
     echo_buf = echo_back * 0.24 + echo_front
@@ -2308,15 +2308,16 @@ def render_hypercube_4d_cursor(
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
 
         if tier == 1:
-            # Hero Central Chamber Cube: Iconic Rose-Champagne + Cold Aqua bimetallic double-bevel frame!
-            bev_off = (0.38 if ss < 256 else 0.34) * sf * (0.72 + 0.28 * u)
+            # Hero Central Chamber Cube: Sleek Rose-Champagne + Cold Aqua bimetallic double-bevel frame!
+            bev_off = (0.24 if ss < 256 else 0.22) * sf * (0.74 + 0.26 * u)
+            t_hero_line = 1 if ss <= 192 else t_bevel_line
             if u > 0.35:
-                _draw_aa_line_f(fg_dark_bar, ax, ay, bx, by, (0.48,), thick=max(1, int(round(0.50 * sf))))
+                _draw_aa_line_f(fg_dark_bar, ax, ay, bx, by, (0.42,), thick=max(1, int(round(0.42 * sf))))
             c_hi = col_rose_pearl * (0.48 + 0.38 * u) + col_champagne * 0.54
             c_lo = col_mint_aqua * (0.46 + 0.38 * u) + col_champagne * 0.24
-            b_gain = 0.50 + 0.44 * (u ** 1.05)
-            _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * b_gain) for c in c_hi), thick=t_bevel_line)
-            _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * b_gain * 0.88) for c in c_lo), thick=t_bevel_line)
+            b_gain = 0.46 + 0.42 * (u ** 1.05)
+            _draw_aa_line_f(fg_spec, ax + nx * bev_off, ay + ny * bev_off, bx + nx * bev_off, by + ny * bev_off, tuple(float(c * b_gain) for c in c_hi), thick=t_hero_line)
+            _draw_aa_line_f(fg_spec, ax - nx * bev_off, ay - ny * bev_off, bx - nx * bev_off, by - ny * bev_off, tuple(float(c * b_gain * 0.88) for c in c_lo), thick=t_hero_line)
         else:
             # Primary Outer Glass Struts: Refractive dark bar + dual parallel cyan/white optical bevel edges!
             bev_off = (0.58 if ss < 256 else 0.52) * sf * (0.68 + 0.36 * u)

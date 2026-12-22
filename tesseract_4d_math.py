@@ -96,7 +96,7 @@ def _build_3d_cam(view_dir: np.ndarray) -> np.ndarray:
     return _rot_3d_to_4d(np.stack([c1, c2, vd], axis=1) @ _BASIS_3D_DIAG.T)
 
 
-_CAM_3D_SCULPTURE = _build_3d_cam(np.array([0.46, 0.46, -0.76]))
+_CAM_3D_SCULPTURE = _build_3d_cam(np.array([0.38, 0.42, -0.82]))
 
 
 def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], list[tuple[tuple[int, int, int, int], int]]]:
