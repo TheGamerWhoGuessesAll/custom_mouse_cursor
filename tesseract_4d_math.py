@@ -139,35 +139,46 @@ def _build_infinity_lattice() -> tuple[np.ndarray, list[tuple[int, int, int]], l
     for k in range(8):
         edges.append((k, hero_start + k, 7))
 
-    # 6 Primary Face-Mirror Reflected Cubes (±X, ±Y, ±Z) + 4 reflection struts to outer face corners
-    face_axes = (
-        (0, 1.0), (0, -1.0),
-        (1, 1.0), (1, -1.0),
-        (2, 1.0), (2, -1.0),
-    )
-    for axis, sign in face_axes:
-        pos = [0.0, 0.0, 0.0]
-        pos[axis] = 0.64 * sign
-        f_start = _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.21, 4, w_span=0.04, add_quads=True)
-        for ci in range(8):
-            c_bit = (ci >> axis) & 1
-            if (sign > 0 and c_bit == 1) or (sign < 0 and c_bit == 0):
-                edges.append((f_start + ci, ci, 7))
+    # Helper: add a full reflected Tesseract unit (inner cube + 8 diagonal struts to its outer room corners)
+    def _add_mirror_room(cx: float, cy: float, cz: float, cube_tier: int, strut_tier: int, frame_tier: int | None = None):
+        nonlocal offset
+        inner_s = _add_3d_chamber(cx, cy, cz, 0.0, 0.35, cube_tier, w_span=0.04, add_quads=(cube_tier == 4))
+        outer_s = offset
+        v_room = cube3d_v.copy()
+        v_room[:, 0] += cx
+        v_room[:, 1] += cy
+        v_room[:, 2] += cz
+        verts_list.append(v_room)
+        for k in range(8):
+            edges.append((inner_s + k, outer_s + k, strut_tier))
+        if frame_tier is not None:
+            for i, j in cube3d_e:
+                edges.append((outer_s + i, outer_s + j, frame_tier))
+        offset += 8
 
-    # 12 Edge-Mirror Reflected Cubes (completing the 3x3x3 infinite-mirror lattice)
+    # 6 First-Bounce Mirror Rooms behind the 6 glass walls (±2 on one axis)
+    for axis in range(3):
+        for sign in (-1.0, 1.0):
+            p = [0.0, 0.0, 0.0]
+            p[axis] = 2.0 * sign
+            _add_mirror_room(p[0], p[1], p[2], cube_tier=4, strut_tier=7, frame_tier=6)
+
+    # 12 Diagonal Edge-Bounce Mirror Rooms (±2 on two axes)
     for a1 in range(3):
         for a2 in range(a1 + 1, 3):
             for s1 in (-1.0, 1.0):
                 for s2 in (-1.0, 1.0):
-                    pos = [0.0, 0.0, 0.0]
-                    pos[a1] = 0.66 * s1
-                    pos[a2] = 0.66 * s2
-                    _add_3d_chamber(pos[0], pos[1], pos[2], 0.0, 0.13, 6, w_span=0.03)
+                    p = [0.0, 0.0, 0.0]
+                    p[a1] = 2.0 * s1
+                    p[a2] = 2.0 * s2
+                    _add_mirror_room(p[0], p[1], p[2], cube_tier=6, strut_tier=5)
 
-    # 8 Corner-Pocket Secondary Reflected Cubes
-    for ci in range(8):
-        vx, vy, vz = cube3d_v[ci, 0], cube3d_v[ci, 1], cube3d_v[ci, 2]
-        _add_3d_chamber(0.74 * vx, 0.74 * vy, 0.74 * vz, 0.0, 0.10, 5, w_span=0.025)
+    # 6 Deep 2nd-Bounce Mirror Rooms (±4 on one axis) for true infinite-depth recession
+    for axis in range(3):
+        for sign in (-1.0, 1.0):
+            p = [0.0, 0.0, 0.0]
+            p[axis] = 4.0 * sign
+            _add_mirror_room(p[0], p[1], p[2], cube_tier=5, strut_tier=5)
 
     # 2 Subtle Deep Wall Mirror Frames per outer face (256px+ closeups as Tier 8)
     for f in OUTER_FACES_3D:

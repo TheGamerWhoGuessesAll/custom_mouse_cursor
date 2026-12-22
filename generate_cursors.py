@@ -2190,33 +2190,37 @@ def render_hypercube_4d_cursor(
             continue
         if not hi_detail and tier == 8:
             continue
+        if dm_e > -0.20 and (i >= 24 or j >= 24) and tier in (4, 5, 6, 7):
+            continue
         ax, ay = float(pts[i, 0]), float(pts[i, 1])
         bx, by = float(pts[j, 0]), float(pts[j, 1])
         u = max(0.0, min(1.0, (dm_e + 1.45) / 2.9))
+        is_mirror_room = (i >= 24 or j >= 24)
+        u_ref = max(0.0, min(1.0, (dm_e + 3.8) / 3.6)) if is_mirror_room else u
         is_front = (dm_e >= 0.05) or (tier in (2, 3))
-        if not is_front and tier == 5 and size <= 128:
+        if not is_front and tier == 5 and size <= 96 and not is_mirror_room:
             continue
         target_buf = echo_front if is_front else echo_back
-        depth_falloff = 1.0 if is_front else (0.38 + 0.42 * u)
+        depth_falloff = 1.0 if (is_front or is_mirror_room) else (0.38 + 0.42 * u)
         if tier == 8:  # Subtle deep wall mirror frames (256px+ closeups)
             bright = (0.10 + 0.28 * u) * depth_falloff
             col = col_deep_echo * 0.55 + col_aqua * 0.45
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
-        elif tier == 7:  # Bold glowing LED diagonal corner struts & face-reflection X-struts
-            bright = (0.38 + 0.56 * (u ** 1.02)) * depth_falloff
-            col = col_ice * (0.52 - 0.22 * u) + col_white * (0.48 + 0.22 * u)
+        elif tier == 7:  # Bold glowing LED diagonal corner struts & mirror-room X-struts
+            bright = ((0.26 + 0.48 * u_ref) if is_mirror_room else (0.38 + 0.56 * (u ** 1.02))) * depth_falloff
+            col = col_aqua * (0.45 - 0.20 * u_ref) + col_ice * (0.55 + 0.20 * u_ref) if is_mirror_room else (col_ice * (0.52 - 0.22 * u) + col_white * (0.48 + 0.22 * u))
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=1)
-        elif tier == 5:  # 8 corner-pocket reflected cubes
-            bright = (0.24 + 0.44 * (u ** 1.10)) * (0.60 + 0.40 * lod) * depth_falloff
-            col = col_deep_echo * (0.35 - 0.20 * u) + col_aqua * (0.65 + 0.20 * u)
+        elif tier == 5:  # 2nd-bounce deep mirror rooms & diagonal struts
+            bright = (0.24 + 0.42 * (u_ref ** 1.05)) * (0.65 + 0.35 * lod) * depth_falloff
+            col = col_deep_echo * (0.35 - 0.20 * u_ref) + col_aqua * (0.65 + 0.20 * u_ref)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 6:  # 12 edge-mirror reflected cubes (3x3x3 infinite-mirror grid)
-            bright = (0.40 + 0.60 * (u ** 1.04)) * (0.68 + 0.32 * lod) * depth_falloff
-            col = col_aqua * (0.45 - 0.25 * u) + col_ice * (0.55 + 0.25 * u)
+        elif tier == 6:  # Edge-bounce mirror rooms & 1st-bounce room frames
+            bright = (0.32 + 0.52 * (u_ref ** 1.02)) * (0.70 + 0.30 * lod) * depth_falloff
+            col = col_aqua * (0.48 - 0.22 * u_ref) + col_ice * (0.52 + 0.22 * u_ref)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
-        elif tier == 4:  # 6 primary face-mirror reflected cubes (bright white-cyan LED glow)
-            bright = (0.64 + 0.72 * u) * (0.80 + 0.20 * lod) * depth_falloff
-            col = col_ice * (0.45 - 0.25 * u) + col_white * (0.55 + 0.25 * u)
+        elif tier == 4:  # 1st-bounce mirror-room inner cubes (bright ice-white behind every glass wall!)
+            bright = (0.46 + 0.62 * u_ref) * (0.80 + 0.20 * lod) * depth_falloff
+            col = col_ice * (0.48 - 0.22 * u_ref) + col_white * (0.52 + 0.22 * u_ref)
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_mid)
         elif tier == 2:  # Mid Core Rose-Gold / Champagne Mirror Hypercube (0.18)
             bright = 0.52 + 0.48 * u
@@ -2227,9 +2231,9 @@ def render_hypercube_4d_cursor(
             col = col_rose_pearl * 0.85 + col_champagne * 0.15
             _draw_aa_line_f(target_buf, ax, ay, bx, by, tuple(float(c * bright) for c in col), thick=t_echo)
 
-    # Two-Pass Glass Depth Occlusion: composite back reflections -> mid-plane obsidian absorption -> front reflections!
+    # Two-Pass Glass Depth Occlusion: composite back reflections -> mid-plane glass transmission -> front reflections!
     glass_rgb += echo_back
-    mid_absorb = 0.30 + 0.18 * (1.0 - np.exp(-r2_c / 0.45))
+    mid_absorb = 0.58 + 0.22 * (1.0 - np.exp(-r2_c / 0.45))
     glass_rgb *= mid_absorb[..., None]
     glass_rgb += echo_front
     echo_buf = echo_back * 0.24 + echo_front
@@ -2296,6 +2300,8 @@ def render_hypercube_4d_cursor(
     t_bevel_line = max(1, int(round(0.24 * sf)))
 
     for dm_e, i, j, tier in fg_edges:
+        if dm_e > -0.20 and (i >= 24 or j >= 24) and tier in (4, 5, 6, 7):
+            continue
         ax, ay = float(pts[i, 0]), float(pts[i, 1])
         bx, by = float(pts[j, 0]), float(pts[j, 1])
         vx, vy = bx - ax, by - ay
